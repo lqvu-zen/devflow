@@ -1710,6 +1710,7 @@ RUN_EVALS = ROOT / PROJECT_SKILLS / "run-evals" / "SKILL.md"
 RUN_EVALS_CASE = ROOT / "evals" / "cases" / "run-evals" / "runs-within-the-budget"
 SESSION_START = ROOT / "hooks" / "session_start.py"
 EVAL_SELECT = ROOT / "tools" / "eval_select.py"
+EVAL_SUMMARY = ROOT / "tools" / "eval_summary.py"
 APPROVAL_CLAUSE = "`; approved YYYY-MM-DD HH:MM by the maintainer`"
 VERIFY_SENTENCE = (
     "A coding session runs them only from an eval step (an `**Evals:**` line and a `**Budget:**` the "
@@ -1750,7 +1751,7 @@ RUN_EVALS_SECTIONS = {
         "`run_in_background: true`",
         "Never run two at once",
         "`python3 tools/eval_summary.py <that file>`",
-        "names a usage or session limit stops the loop",
+        "A `Usage limit:` line stops the loop",
     ),
     "## 7. Record, and the commit": (
         "`python3 tools/eval_select.py record <every result file> --jobs <J>`",
@@ -1821,6 +1822,18 @@ class TestRunEvals(unittest.TestCase):
         section = _section(RUN_EVALS, "## 5. The cases")
         self.assertIn(behaviour.split("claude plugin eval", 1)[1].replace('"x"', '"<name>"').replace(
             "--runs 2", "--runs <N>").replace("-j 1", "-j <J>"), section)
+
+    def test_the_limit_stop_reads_the_line_the_summary_prints(self):
+        spec = importlib.util.spec_from_file_location("devflow_eval_summary_limit", EVAL_SUMMARY)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        self.addCleanup(sys.modules.pop, spec.name, None)
+        spec.loader.exec_module(module)
+        error = "exit 1: You've hit your 5-hour limit · resets 4am (Asia/Saigon)"
+        data = {"cases": [{"name": "c", "arms": {"with": [{"passed": False, "score": 0, "error": error}]}}]}
+        lines = module.format_summary(data, "x.json")
+        self.assertTrue(any(line.startswith(module.LIMIT_LINE) for line in lines), lines)
+        self.assertIn(f"A `{module.LIMIT_LINE.strip()}` line stops the loop", _section(RUN_EVALS, "## 6. The budget loop"))
 
     def test_the_approval_clause_is_the_same_words_where_it_is_written(self):
         self.assertIn(APPROVAL_CLAUSE, _session_start().BUDGET_ACTION)

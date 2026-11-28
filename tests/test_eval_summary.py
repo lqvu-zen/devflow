@@ -170,7 +170,7 @@ class TestSummary(unittest.TestCase):
         lines = self.lines(data)
         at = lines.index("Cost: $0.4000 (runs $0.4000, judge $0.0000)")
         self.assertTrue(lines[at - 1].startswith("total"))
-        self.assertEqual(["", "errors:"], lines[at + 1:at + 3])
+        self.assertEqual(["", "errors:"], lines[at + 2:at + 4])
 
     def test_cost_not_recorded(self):
         self.assertIn("Cost: not recorded", self.lines(fixture()))
@@ -200,6 +200,50 @@ class TestSummary(unittest.TestCase):
         code, out = run_main(path)
         self.assertEqual(code, 0)
         self.assertIn("total", out)
+
+
+FIVE_HOUR = "exit 1: You've hit your 5-hour limit · resets 4am (Asia/Saigon)"
+LIMITS = (
+    FIVE_HOUR,
+    LIMIT_A,
+    "exit 1: You've hit your usage limit · resets 9pm (Asia/Bangkok)",
+    "exit 1: Claude AI usage limit reached|1764000000",
+)
+
+
+def one_case(error):
+    return result([case("c", [run(False, 0, error)])])
+
+
+class TestUsageLimit(unittest.TestCase):
+    def test_each_limit_wording_prints_the_limit_line(self):
+        for error in LIMITS:
+            with self.subTest(error=error):
+                lines = es.format_summary(one_case(error), "x.json")
+                self.assertIn(f"{es.LIMIT_LINE}{es.reason_of(error)}", lines)
+
+    def test_another_error_prints_no_limit_line(self):
+        for error in ("exit 1: boom", "exit 1: Not logged in · Please run /login", SANDBOX):
+            with self.subTest(error=error):
+                lines = es.format_summary(one_case(error), "x.json")
+                self.assertFalse(any(line.startswith(es.LIMIT_LINE) for line in lines))
+
+    def test_no_error_prints_no_limit_line(self):
+        lines = es.format_summary(result([case("ok", [run(True, 1)])]), "x.json")
+        self.assertFalse(any(line.startswith(es.LIMIT_LINE) for line in lines))
+
+    def test_the_limit_line_comes_right_after_the_cost(self):
+        lines = es.format_summary(one_case(FIVE_HOUR), "x.json")
+        at = next(i for i, line in enumerate(lines) if line.startswith("Cost:"))
+        self.assertEqual(lines[at + 1], es.LIMIT_LINE + "exit 1: You've hit your 5-hour limit")
+        self.assertEqual(["", "errors:"], lines[at + 2:at + 4])
+
+    def test_the_pattern_is_the_plan_runners(self):
+        runner = _load("plan_runner_for_summary", ROOT / "tools" / "plan_runner.py")
+        self.assertEqual(
+            (es.USAGE_LIMIT.pattern, es.USAGE_LIMIT.flags),
+            (runner.USAGE_LIMIT.pattern, runner.USAGE_LIMIT.flags),
+        )
 
 
 if __name__ == "__main__":

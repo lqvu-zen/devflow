@@ -50,7 +50,7 @@ Keep three amounts: `left` (the budget, from the step's first `**Budget:**` line
 3. Run it in the checkout in the background (Bash with `run_in_background: true` and `timeout: 7200000`) and wait for its notification. Never run two at once: the budget is counted one case at a time.
 4. Its result is the `evals/results/<timestamp>/aggregate-result.json` it wrote, in the folder it names. When no new result folder appeared since the command started, stop the loop as for `Cost: not recorded` below. Run `python3 tools/eval_summary.py <that file>`.
 5. Its `Cost: $<x>` line is the case's cost: add it to `spent`, set `left` to the budget less `spent`, and `dearest` to the larger of `dearest` and `<x>`. `Cost: not recorded` stops the loop, since the spend can't be counted: the rest are `not run (budget)`.
-6. An error reason that names a usage or session limit stops the loop: the run was cut by the usage limit at that case, and the rest are `not run`.
+6. A `Usage limit:` line stops the loop: the run was cut by the usage limit at that case, and the rest are `not run`.
 
 A command's exit code (1 below the threshold, 2 for a partial run) never stops the loop by itself.
 

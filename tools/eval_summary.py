@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
 SEPARATORS = (" · ", " — ", "; ", ". ")
+USAGE_LIMIT = re.compile(r"hit your [\w -]*?limit|usage limit reached", re.I)
+LIMIT_LINE = "Usage limit: "
 
 
 def reason_of(error) -> str:
@@ -134,6 +137,18 @@ def cost_line(data: dict) -> str:
     return f"Cost: ${total:.4f} (runs ${own:.4f}, judge ${judge_total:.4f})"
 
 
+def limit_reason(data: dict) -> str | None:
+    for case in data.get("cases") or []:
+        arms = case.get("arms") if isinstance(case, dict) else None
+        if not isinstance(arms, dict):
+            continue
+        for runs in arms.values():
+            for run in runs if isinstance(runs, list) else []:
+                if isinstance(run, dict) and has_error(run) and USAGE_LIMIT.search(str(run["error"])):
+                    return reason_of(run["error"])
+    return None
+
+
 def format_summary(data: dict, source: str) -> list[str]:
     rows, total, reasons = summarise(data)
     started = data.get("startedAt")
@@ -159,6 +174,9 @@ def format_summary(data: dict, source: str) -> list[str]:
         else:
             lines.append(label.ljust(label_width) + "  " + "  ".join(c.rjust(w) for c, w in zip(cells, widths)))
     lines.append(cost_line(data))
+    limit = limit_reason(data)
+    if limit:
+        lines.append(LIMIT_LINE + limit)
     if reasons:
         count_width = max(len(str(n)) for n in reasons.values())
         lines.append("")
