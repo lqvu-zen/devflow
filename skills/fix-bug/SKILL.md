@@ -5,7 +5,7 @@ description: 'Diagnose and fix a bug the devflow way: reproduce it, prove it wit
 
 # Fixing a bug
 
-The trap with bug-fixing is fixing the *symptom* instead of the *cause*, or "fixing" something you never reproduced. Most bugs trace back to a structural cause: a broken architecture rule, an unguarded migration, a state refreshed the wrong way, a setting that never round-trips. So this workflow insists on two things before any code changes: reproduce the bug, and capture it in a **failing test** (where the logic is testable) so the fix is provable and can't silently regress.
+The trap with bug-fixing is fixing the *symptom* instead of the *cause*, or "fixing" something you never reproduced. Most bugs trace back to a structural cause, such as a broken architecture rule or an unguarded migration. So this workflow insists on two things before any code changes: reproduce the bug, and capture it in a **failing test** (where the logic is testable) so the fix is provable and can't silently regress.
 
 Work through the phases in order. A "fix" you didn't reproduce and can't show passing is not a fix.
 
@@ -27,10 +27,10 @@ Everything specific to this project is in **`.claude/devflow.md`**: **Project**,
 | 2. Locate code | `devflow:locator` | Haiku | Cheap, fast search; returns the suspect code for diagnosis. |
 | 3. Diagnose + failing test | `devflow:designer` (bug mode) | Opus, medium effort (the board's `designer.diagnosis`) | Hardest reasoning: root cause and the minimal correct fix. |
 | 4. Fix / verify | `devflow:implementer` | Sonnet (Opus, medium effort, when escalated) | Strong coder; fast across the fix-and-re-run loop. |
-| 4b. Verify | orchestrator (you) | session model | Re-runs tests and walks the checklist; the real gate is the review. |
+| 4b. Verify | orchestrator (you) | session model | Re-runs tests and walks the checklist. |
 | 5. Review | `devflow:reviewer` | Opus, medium effort | Confirms the fix addresses the cause, not the symptom, with no new regressions. |
 | 6. Commit & push | orchestrator (you) | session model | Mechanical. |
-| 7. Report | orchestrator (you) | session model | Light summarization. |
+| 7. Report | orchestrator (you) | session model | Summary. |
 
 **The model board.** `python <plugin>/tools/model_check.py --board` (`tools/` is two folders up from this skill's base directory) prints each role's model and effort, where each comes from, and what to pass; on every agent call pass exactly what its `pass` column shows for that role (nothing where it shows nothing), and report each line it marks `floor` or `ignored`. Run it before step 2. **Run this skill from the session model the board's `orchestrator` row names.** An area **Escalate** names takes the `implementer.escalate` row; `fix-bug`'s diagnosis takes `designer.diagnosis`.
 
@@ -157,7 +157,7 @@ Agent({ description: "Fix <bug>", subagent_type: "devflow:implementer", prompt: 
 
 The brief includes, verbatim: the root cause and fix plan; the failing test to add; the whole **Architecture rules** section (the fix must not trade one violation for another); the **Verify**, **Edit bounds** and **See it working** sections; the escape line and its check, if any; and: *"Apply the fix and add the failing test, then run every Verify command and the repro; at most two fix rounds after the first run, then stop and report what is still red. Do not commit or push. Report files changed, the regression test going red to green, the final suite result, and a one-line repro-gone note."*
 
-When the agent returns, **verify before moving on**. Run `git diff` and the main test command yourself, then check:
+When the agent returns, **verify before moving on**. Run `python <plugin>/tools/review_diff.py` and the main test command yourself, then check the diff file it prints, new untracked files and their content included:
 
 - [ ] The regression test actually fails on the old code and passes on the fix (not a test written to trivially pass).
 - [ ] The fix addresses the root cause from step 3, not just the symptom.
@@ -172,7 +172,7 @@ When the agent returns, **verify before moving on**. Run `git diff` and the main
 Agent({ description: "Review fix for <bug>", subagent_type: "devflow:reviewer", prompt: <self-contained brief> })
 ```
 
-The brief includes, verbatim: the bug and repro; the root cause and plan; the full `git diff`; the whole **Architecture rules** section; the map rows; and: *"Diff mode. Review ONLY the diff and the files it modifies. Confirm the change fixes the stated root cause, that the regression test genuinely covers the bug, and that no architecture rule is broken or new regression introduced. Do NOT edit anything. Report BLOCKERS, SUGGESTIONS and OK. If there are no blockers, end with 'READY TO COMMIT'."*
+The brief includes, verbatim: the bug and repro; the root cause and plan; the path of a fresh diff file, new untracked files and their content included (never its text); the whole **Architecture rules** section; the map rows; and: *"Diff mode. Review ONLY the diff and the files it modifies. Confirm the change fixes the stated root cause, that the regression test genuinely covers the bug, and that no architecture rule is broken or new regression introduced. Do NOT edit anything. Report BLOCKERS, SUGGESTIONS and OK. If there are no blockers, end with 'READY TO COMMIT'."*
 
 BLOCKERS get one more round, then stop and report.
 

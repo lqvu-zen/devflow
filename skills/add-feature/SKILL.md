@@ -48,7 +48,7 @@ The map lists each behaviour, **every surface** it appears on, and the test that
 
 Step 2's locator returns the area's rows verbatim, with their IDs; the design lists **every surface** the change touches; the implementer adds or updates the entries (a new behaviour gets a new one) and checks every surface; the reviewer treats an unchecked surface or a missing entry as a blocker; the map goes in the change's commit.
 
-If the project has no map yet, say so in the report and suggest `/devflow:setup` to start one; don't block the feature on it.
+With no map yet, say so in the report and suggest `/devflow:setup`; don't block on it.
 
 ## UI changes
 
@@ -88,9 +88,9 @@ For an **improvement**, also pin down what's wrong with the current behaviour an
 Agent({ description: "Locate code for <feature>", subagent_type: "devflow:locator", prompt: <brief> })
 ```
 
-The brief gives the feature in one line plus the **Where things live** table, and asks the agent to identify the files and functions the change will touch, return the relevant code **excerpts verbatim** with `file:line` references, return the behaviour-map rows for the area, and report whether some or all of the capability **already exists**. End the brief with: *"Do not propose a design or edit anything; only locate and quote the relevant code."*
+The brief gives the feature in one line plus the **Where things live** table, and asks the agent to find the files and functions the change will touch, quote the relevant code **excerpts verbatim** with `file:line`, return the map rows, and report whether some or all of the capability **already exists**. End the brief with: *"Do not propose a design or edit anything; only locate and quote the relevant code."*
 
-For a trivial change you can skip the subagent and run one targeted Grep yourself.
+For a trivial change, skip the subagent and run one targeted Grep yourself.
 
 ### 3. Design with a fresh Opus agent
 
@@ -110,7 +110,7 @@ Agent({ description: "Implement <feature>", subagent_type: "devflow:implementer"
 
 The brief includes, verbatim: the **full approved plan**; the whole **Architecture rules** section; the **Verify**, **Edit bounds** and **See it working** sections; and: *"Implement the plan as your instructions say, within Edit bounds and at most two fix rounds after the first run. Do not commit or push."*
 
-When the agent returns, **verify before moving on**. Run `git diff` and the project's main test command yourself, then walk this checklist against the diff:
+When the agent returns, **verify before moving on**. Run `python <plugin>/tools/review_diff.py` and the main test command yourself, then check the diff file it prints, new untracked files and their content included:
 
 - [ ] Changes match the approved plan; nothing extra crept in.
 - [ ] Every rule in **Architecture rules** holds in the changed code.
@@ -127,7 +127,7 @@ If anything's off, fix it inline or send the implementer a follow-up via SendMes
 Agent({ description: "Review <feature>", subagent_type: "devflow:reviewer", prompt: <self-contained brief> })
 ```
 
-The brief must include, verbatim: the original request; the approved plan; the full `git diff`; the whole **Architecture rules** section; the map rows; the plan step's Done when, if any; and: *"Diff mode. Review ONLY the diff and the files it modifies. Do NOT edit anything. Report BLOCKERS, SUGGESTIONS and OK. If there are no blockers, end with the line 'READY TO COMMIT'."*
+The brief must include, verbatim: the original request; the approved plan; the path of a fresh diff file, new untracked files and their content included (never its text); the whole **Architecture rules** section; the map rows; the plan step's Done when, if any; and: *"Diff mode. Review ONLY the diff and the files it modifies. Do NOT edit anything. Report BLOCKERS, SUGGESTIONS and OK. If there are no blockers, end with the line 'READY TO COMMIT'."*
 
 If the reviewer reports BLOCKERS, fix them or delegate back to the implementer via SendMessage, then re-review, within the stop rules. Proceed only on `READY TO COMMIT`.
 

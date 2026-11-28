@@ -1869,5 +1869,64 @@ class TestRunEvals(unittest.TestCase):
         self.assertIn("env: {EVAL_DEVFLOW_CHECKOUT: .frozen}", prompt)
 
 
+REVIEWER = ROOT / "agents" / "reviewer.md"
+REVIEW_DIFF = ROOT / "tools" / "review_diff.py"
+REVIEW_DIFF_VERIFY = (
+    "Run `python <plugin>/tools/review_diff.py` and the main test command yourself, then check the diff "
+    "file it prints, new untracked files and their content included:"
+)
+REVIEW_DIFF_BRIEF = (
+    "the path of a fresh diff file, new untracked files and their content included (never its text)"
+)
+REVIEW_DIFF_NEW_FILES = "new untracked files and their content included"
+REVIEWER_DIFF_FILE = "tracked changes and new untracked files with their content"
+REVIEWER_BASH = (
+    "Use Bash only for `git diff` / `git show` / `git log` / `git status` and to run the tests; "
+    "`git status --short --untracked-files=all` lists every new file, to check the diff file left none "
+    "out. Never edit, stage or commit, and never write a file (no `--output`, no redirect)."
+)
+
+
+class TestReviewSeesNewFiles(unittest.TestCase):
+    def test_the_verify_check_builds_the_diff_file_in_the_same_words(self):
+        for path in (ADD_FEATURE, FIX_BUG):
+            with self.subTest(skill=path.parent.name):
+                self.assertEqual(path.read_text(encoding="utf-8").count(REVIEW_DIFF_VERIFY), 1)
+                self.assertIn(REVIEW_DIFF_VERIFY, _subsection(path, "### 4."))
+
+    def test_the_review_brief_names_the_diff_file_in_the_same_words(self):
+        for path in (ADD_FEATURE, FIX_BUG):
+            with self.subTest(skill=path.parent.name):
+                review = _subsection(path, "### 5.")
+                self.assertIn(REVIEW_DIFF_BRIEF, review)
+                self.assertEqual(path.read_text(encoding="utf-8").count(REVIEW_DIFF_BRIEF), 1)
+
+    def test_both_name_new_untracked_files_and_their_content(self):
+        for words in (REVIEW_DIFF_VERIFY, REVIEW_DIFF_BRIEF):
+            with self.subTest(words=words):
+                self.assertIn(REVIEW_DIFF_NEW_FILES, words)
+        for path in (ADD_FEATURE, FIX_BUG):
+            with self.subTest(skill=path.parent.name):
+                self.assertEqual(path.read_text(encoding="utf-8").count(REVIEW_DIFF_NEW_FILES), 2)
+
+    def test_no_brief_pastes_the_diff(self):
+        for path in (ADD_FEATURE, FIX_BUG):
+            text = path.read_text(encoding="utf-8")
+            for old in ("the full `git diff`", "Run `git diff` and"):
+                with self.subTest(skill=path.parent.name, old=old):
+                    self.assertNotIn(old, text)
+
+    def test_the_named_command_exists(self):
+        self.assertTrue(REVIEW_DIFF.is_file())
+
+    def test_the_reviewer_reads_the_file_and_may_list_new_files_but_never_writes(self):
+        text = REVIEWER.read_text(encoding="utf-8")
+        scope = _section(REVIEWER, "## Scope (diff mode)")
+        self.assertIn(REVIEWER_DIFF_FILE, scope)
+        self.assertIn("`review_diff.py`", scope)
+        self.assertEqual(text.count(REVIEWER_BASH), 1)
+        self.assertIn(REVIEWER_BASH, scope)
+
+
 if __name__ == "__main__":
     unittest.main()

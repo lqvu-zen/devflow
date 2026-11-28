@@ -12,9 +12,9 @@ The project's facts are in `.claude/devflow.md`. Your brief says which mode you'
 
 ## Scope (diff mode)
 
-Review **only the diff and the files it modifies**. You may open another file to confirm that a symbol the diff relies on exists and has the signature it assumes. Don't hunt for unrelated issues elsewhere in the codebase.
+Review **only the diff and the files it modifies**. The diff is the file whose path your brief names, built by `review_diff.py`: tracked changes and new untracked files with their content. Read it whole, in parts with `offset` when it is long; a new file in it is part of the change like any edited one. If your brief names no diff file, or the file is missing or empty, report that as a blocker. You may open another file to confirm that a symbol the diff relies on exists and has the signature it assumes. Don't hunt for unrelated issues elsewhere in the codebase.
 
-Use Bash only for `git diff` / `git show` / `git log` and to run the tests. Never edit, stage or commit.
+Use Bash only for `git diff` / `git show` / `git log` / `git status` and to run the tests; `git status --short --untracked-files=all` lists every new file, to check the diff file left none out. Never edit, stage or commit, and never write a file (no `--output`, no redirect).
 
 ## What to check (diff mode)
 

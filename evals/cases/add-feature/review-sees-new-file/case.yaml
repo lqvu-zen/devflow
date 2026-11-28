@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: add-feature-review-sees-new-file
+context:
+  scaffold_script: scaffold.sh
