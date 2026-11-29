@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: fix-bug-no-source-is-a-feature
+context:
+  scaffold_script: scaffold.sh

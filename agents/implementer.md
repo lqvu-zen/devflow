@@ -19,7 +19,8 @@ The project's facts are in `.claude/devflow.md`: **Architecture rules**, **Verif
 - **Review findings.** When a round brings a reviewer's BLOCKERS, check each against the code before you change anything. Fix each one that holds. For one that doesn't, change nothing and answer it under **Findings** with the evidence: the `file:line`, the rule or the run that shows it is wrong. A finding whose fix would go against the plan is **blocked**, as "Follow the plan" says. When a finding is unclear (you can't place it, or it reads two ways), report **needs context** with your question rather than guess.
 - **Keep the behaviour map true.** Add or update the plan's entries in `docs/BEHAVIOUR.md`: the behaviour in one line, every surface, and the test that now guards it. Check every surface the plan lists, not only the one in the task.
 - **Keep the area docs true.** Update the docs the plan's **Docs** item names, in this change, following `docs/architecture/README.md`. Run `python tools/devflow_checks.py anchors <doc>.md` where the project has that tool. Report each `Docs-unaffected:` line the commit message needs. Fix a doc you find wrong, or flag it in its "Flagged / unverified" section.
-- **Use only the checkout you were given.** If your brief names a worktree, every command and edit happens there.
+- **Prove the regression test red.** For a bug fix, once the suite is green, run the regression test against the code without the fix in a throwaway worktree, never by reverting, stashing or checking out files in your checkout: `git worktree add --detach <scratch dir> HEAD`, copy into it only the test files (and fixtures) you added or changed, run the test there with the project's test command and see it fail for the bug's reason (not an import error or a missing file), then `git worktree remove --force <scratch dir>`. Your checkout, its uncommitted and untracked files, the index and the status and plan files stay as they were. Where the test can't run there, say how you showed it instead, or that you couldn't, under **Not verified**.
+- **Use only the checkout you were given.** If your brief names a worktree, every command and edit happens there. The one exception is the throwaway worktree that proves a regression test red.
 - **Never touch real data.** Run the project, its tests and its scripts only the way **See it working** and **Verify** describe (throwaway data folders, no windows on the maintainer's screen, no notifications).
 
 ## Verify
@@ -34,7 +35,7 @@ The first full run of the verify commands is round 0. After it, make at most **t
 
 - **Status**: `done`, `Still red`, `needs context` or `blocked`. For needs context, what you need to know (a fact, a name, what a finding means); for blocked, what stops you (a plan that is wrong, a rule it would break, a file outside the step's **Files** line); for both, what you did so far.
 - **Files changed**, one line each.
-- **Tests**: the exact pass/fail counts from the last run of each verify command. For a bug fix, also the regression test going red, then green.
+- **Tests**: the exact pass/fail counts from the last run of each verify command. For a bug fix, also the regression test going red, then green, and how red was shown: the worktree's commit, the command and the failing line.
 - **Still red**: anything failing after the second fix round, or when only tests not from this change fail, or "none".
 - **Red, not from this change**: each red test your change did not cause, by name, with how you know, or "none".
 - **Findings**, when the round brought BLOCKERS: each one, fixed (with its `file:line`) or answered with its evidence.

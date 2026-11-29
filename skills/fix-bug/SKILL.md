@@ -5,19 +5,19 @@ description: 'Diagnose and fix a bug the devflow way: reproduce it, prove it wit
 
 # Fixing a bug
 
-The trap with bug-fixing is fixing the *symptom* instead of the *cause*, or "fixing" something you never reproduced. Most bugs trace back to a structural cause, such as a broken architecture rule or an unguarded migration. So this workflow insists on two things before any code changes: reproduce the bug, and capture it in a **failing test** (where the logic is testable) so the fix is provable and can't silently regress.
+The trap is fixing the *symptom* instead of the *cause*, or "fixing" a bug you never reproduced. So before any code changes, reproduce the bug and capture it in a **failing test** (where the logic is testable), so the fix is provable and can't silently regress.
 
-Work through the phases in order. A "fix" you didn't reproduce and can't show passing is not a fix.
+A "fix" you didn't reproduce and can't show passing is not a fix.
 
 ## Stop rules
 
-**Stop rules in the loop.** The implementer makes at most two fix rounds after its first run, then reports what is still red. If its report says "Still red", don't send it round again: report to the maintainer with the output. A reviewer's BLOCKERS get one more round (fix, re-review). If the second review still has blockers, stop and report them; don't start a third round.
+**Stop rules in the loop.** The implementer makes at most two fix rounds after its first run, then reports what is still red. If its report says "Still red", don't send it round again: report to the maintainer with the output, say the design may be wrong and propose another approach; so does a stop on an approach Tried already lists. A reviewer's BLOCKERS get one more round (fix, re-review). If the second review still has blockers, stop and report them; don't start a third round.
 
 ## The project profile
 
 Everything specific to this project is in **`.claude/devflow.md`**: **Project**, **Where things live**, **Architecture rules**, **Verify**, **Edit bounds**, **Escalate**, **See it working** and **Design system**. Read it first. Paste **Architecture rules** whole and verbatim wherever a brief below asks for it. If the file is missing, stop and tell the user to run `/devflow:setup` first.
 
-**You are the orchestrator.** You own the conversation, the delegation, the verification of everything you delegate, and the commit. You do **not** diagnose the root cause, write the fix, run the tests or review the final diff yourself; each goes to a fresh subagent. Your own job is steps 1 and 2 (reproduce, gather context), then spawning, verifying and committing. Keep the separation even for a one-line fix.
+**You are the orchestrator.** You own the conversation, the delegation, the verification of everything you delegate, and the commit. You do **not** diagnose the root cause, write the fix, run the tests or review the final diff yourself; each goes to a fresh subagent. Yours are steps 1 and 2, then spawning, verifying and committing. Keep the separation even for a one-line fix.
 
 ## Who does each phase
 
@@ -46,7 +46,7 @@ Everything specific to this project is in **`.claude/devflow.md`**: **Project**,
 
 The map lists each behaviour, **every surface** it appears on, and the test that guards it. A bug on one surface is often on its neighbours too.
 
-Step 2's locator returns the area's rows verbatim, with their IDs; the diagnosis says whether the bug or the fix reaches the other surfaces and names the entry to update with its regression test; the fix updates that entry (a behaviour with none gets one, with the issue number, e.g. "(#27)"); the reviewer treats a missing entry as a blocker; the map goes in the fix's commit.
+Step 2's locator returns the area's rows verbatim, with their IDs; the diagnosis says whether the bug or the fix reaches the other surfaces and names the entry to update with its regression test; the fix updates that entry (a behaviour with none gets one, with the issue number, e.g. "(#27)"); the reviewer blocks on a missing entry; the map goes in the fix's commit.
 
 ## UI bugs
 
@@ -83,11 +83,11 @@ You can't fix what you can't see fail. Pin down, from the user, the exact steps,
 - If it's logic, reproduce with a quick scratch script outside the repo, or by reading the failing path. That's the cheapest repro.
 - If it's runtime or UI behaviour, follow **See it working**: drive the product on throwaway data and capture the broken state. Never against real data, never on the maintainer's main screen.
 
-If you genuinely cannot reproduce it, say so and ask the user for more detail (OS, version, exact input, settings) instead of speculating a fix. State the confirmed repro in one sentence before moving on.
+If you cannot reproduce it, say so and ask the user for more detail (OS, version, exact input, settings) instead of guessing a fix. State the confirmed repro in one sentence before moving on.
 
 #### When the bug is a red CI run
 
-The failed run is the repro; the log is the traceback, so don't ask the user for either. Triage it with `gh` before anything else, in this order. Each answer goes into the diagnosis brief.
+The failed run is the repro and its log the traceback, so don't ask the user for either. Triage it with `gh` first, in this order. Each answer goes into the diagnosis brief.
 
 1. **The line that set the exit code.** Read the failed steps' log:
 
@@ -111,7 +111,7 @@ The failed run is the repro; the log is the traceback, so don't ask the user for
    gh run watch <id> --exit-status
    ```
 
-   If the rerun goes green, carry on with your task and tell the maintainer that the flaky test's fix is the next step, first in Order. If the red run was the whole task, stop and report instead. If the rerun is red again, it is not flaky: go on to step 3.
+   If the rerun goes green, carry on with your task and tell the maintainer that the flaky test's fix (wait on the condition, not a sleep) is the next step, first in Order. If the red run was the whole task, stop and report instead. If the rerun is red again, it is not flaky: go on to step 3.
 
 3. **The breaking commit.** From the same listing, take the last run where the job passed and the first where it failed, then list what lies between:
 
@@ -129,7 +129,7 @@ The failed run is the repro; the log is the traceback, so don't ask the user for
 
    Then read the plan's Status rows. If a PR or a step covers it, say which and stop; don't start a second fix.
 
-Then the run is a bug like any other: the line from step 1 is the repro, the commit from step 3 is where the locator starts, and the phases below run as written.
+Then the line from step 1 is the repro, the commit from step 3 is where the locator starts, and the phases below run as written.
 
 ### 2. Locate the code
 
@@ -147,7 +147,7 @@ Agent({ description: "Diagnose <bug>", subagent_type: "devflow:designer", <the d
 
 Start the brief with **"Bug mode."** and paste, verbatim: the confirmed repro and expected/actual behaviour; any traceback; the **Where things live** table and the whole **Architecture rules** section; the excerpts and map rows from step 2; whether the bug escaped a release (and which); and: *"Find the ROOT CAUSE, not the symptom. Write a test that FAILS on the current code and will PASS once fixed. Do NOT write the fix. Produce the sections in your instructions, and if this is an escape, name the check that should have caught it, and the doc correction if a wrong or missing doc contributed."*
 
-Present the diagnosis and fix plan to the user; proceed once they're on board.
+Present the diagnosis and fix plan to the user; proceed once they're on board. With no source for the expected behaviour it is not a bug: stop, even when deciding without asking, and hand the maintainer the decision as a feature (`/devflow:add-feature`).
 
 ### 4. Fix and verify
 
@@ -159,7 +159,7 @@ The brief includes, verbatim: the root cause and fix plan; the failing test to a
 
 When the agent returns, **verify before moving on**. Run `python <plugin>/tools/review_diff.py` and the main test command yourself, then check the diff file it prints, new untracked files and their content included:
 
-- [ ] The regression test actually fails on the old code and passes on the fix (not a test written to trivially pass).
+- [ ] The report says how the regression test was shown failing on the old code, and it passes on the fix.
 - [ ] The fix addresses the root cause from step 3, not just the symptom.
 - [ ] Every rule in **Architecture rules** holds in the changed code.
 - [ ] Edits stay inside **Edit bounds**.
@@ -188,4 +188,4 @@ As in `add-feature` step 6: match the commit style, carry the implementer's `Doc
 
 ### 7. Report back
 
-Tell the user, briefly: what was broken and the root cause, the fix and which files changed, the regression test added, the escape line if any, the commit hash, whether CI went green, any `**Gate:**` still waiting and what the maintainer has to do, and anything to watch for.
+Tell the user, briefly: what was broken, its root cause and the expected behaviour's source, the fix and which files changed, the regression test added, the escape line if any, the commit hash, whether CI went green, any `**Gate:**` still waiting and what the maintainer has to do, and anything to watch for.

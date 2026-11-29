@@ -7,15 +7,15 @@ description: 'Add or improve a feature the devflow way, end to end: understand, 
 
 ## Stop rules
 
-**Stop rules in the loop.** The implementer makes at most two fix rounds after its first run, then reports what is still red. If its report says "Still red", don't send it round again: report to the maintainer with the output. A reviewer's BLOCKERS get one more round (fix, re-review). If the second review still has blockers, stop and report them; don't start a third round.
+**Stop rules in the loop.** The implementer makes at most two fix rounds after its first run, then reports what is still red. If its report says "Still red", don't send it round again: report to the maintainer with the output, say the design may be wrong and propose another approach; so does a stop on an approach Tried already lists. A reviewer's BLOCKERS get one more round (fix, re-review). If the second review still has blockers, stop and report them; don't start a third round.
 
 ## The project profile
 
-Everything specific to this project is in **`.claude/devflow.md`**: **Project**, **Where things live**, **Architecture rules**, **Verify**, **Edit bounds**, **Escalate**, **See it working** and **Design system** (absent when the project has no user interface). Read it first; the phases below paste its sections by exact heading. Paste **Architecture rules** whole and verbatim wherever a brief below says "the architecture rules".
+Everything specific to this project is in **`.claude/devflow.md`**: **Project**, **Where things live**, **Architecture rules**, **Verify**, **Edit bounds**, **Escalate**, **See it working** and **Design system**. Read it first; the phases below paste its sections by exact heading. Paste **Architecture rules** whole and verbatim wherever a brief below says "the architecture rules".
 
 If `.claude/devflow.md` is missing, stop and tell the user to run `/devflow:setup` first.
 
-**You are the orchestrator.** You own the conversation, the delegation, the verification of everything you delegate, and the commit. You do **not** design the feature, write the implementation, run the tests, or review the final diff yourself. Each goes to a fresh subagent, even for small features.
+**You are the orchestrator.** You own the conversation, the delegation, the verification of everything you delegate, and the commit. You do **not** design, implement, test or review the final diff yourself; each goes to a fresh subagent, even for small features.
 
 ## Who does each phase
 
@@ -44,7 +44,7 @@ If `.claude/devflow.md` is missing, stop and tell the user to run `/devflow:setu
 
 The map lists each behaviour, **every surface** it appears on, and the test that guards it (or **untested**).
 
-Step 2's locator returns the area's rows verbatim, with their IDs; the design lists **every surface** the change touches; the implementer adds or updates the entries and checks every surface; the reviewer treats an unchecked surface or a missing entry as a blocker; the map goes in the change's commit.
+Step 2's locator returns the area's rows verbatim, with their IDs; the design lists **every surface** the change touches; the implementer updates the entries and checks each surface; the reviewer blocks on an unchecked surface or a missing entry; the map goes in the change's commit.
 
 With no map yet, say so in the report and suggest `/devflow:setup`; don't block on it.
 

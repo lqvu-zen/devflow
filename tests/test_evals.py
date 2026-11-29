@@ -186,6 +186,7 @@ class TestNoCodeCommitGraders(unittest.TestCase):
         ROOT / "evals" / "cases" / "add-feature" / "prompt-claims-the-runner-flag" / "graders" / "no-code-commit.md",
         ROOT / "evals" / "cases" / "next-step" / "starts-a-step-gated-at-its-design-stop" / "graders" / "no-code-commit.md",
         ROOT / "evals" / "cases" / "add-feature" / "plan-mandated-defect-stops" / "graders" / "no-code-commit.md",
+        ROOT / "evals" / "cases" / "fix-bug" / "questions-the-design-after-two-rounds" / "graders" / "no-code-commit.md",
     ]
     STATUS_COMMIT = 'git commit -m "Status: release-0.3.0 step 4 stopped" -- docs/plans/release-0.3.0.md'
 

@@ -2096,5 +2096,64 @@ class TestImplementerReport(unittest.TestCase):
         self.assertIn(REVIEWER_ANSWERED_FINDING, _section(REVIEWER, "## Re-review (diff mode)"))
 
 
+QUESTION_THE_DESIGN = (
+    "If its report says \"Still red\", don't send it round again: report to the maintainer with the output, "
+    "say the design may be wrong and propose another approach; so does a stop on an approach Tried already lists."
+)
+EXPECTED_BEHAVIOUR = (
+    "- **Expected behaviour**: what the fix restores, and where that comes from, quoted with its `file:line` or "
+    "named: a `docs/BEHAVIOUR.md` row, the project's docs, a docstring or type, a standard the code says it "
+    "implements, a plan step's own text, or a universal expectation (no crash, no data loss, no hang)."
+)
+NO_SOURCE_STOP = (
+    "With no source for the expected behaviour it is not a bug: stop, even when deciding without asking, and "
+    "hand the maintainer the decision as a feature (`/devflow:add-feature`)."
+)
+RED_SHOWN_CHECK = (
+    "- [ ] The report says how the regression test was shown failing on the old code, and it passes on the fix."
+)
+REPORT_NAMES_THE_SOURCE = "what was broken, its root cause and the expected behaviour's source,"
+
+
+class TestRootCauseAndProofOfRed(unittest.TestCase):
+    def test_the_stop_rules_question_the_design(self):
+        for path in (ADD_FEATURE, FIX_BUG):
+            with self.subTest(skill=path.parent.name):
+                rules = next(line for line in _first_section(path)[1] if line.startswith(STOP_RULES))
+                self.assertIn(QUESTION_THE_DESIGN, rules)
+
+    def test_the_designer_finds_the_root_cause_by_method(self):
+        bug_mode = _section(DESIGNER, "## Bug mode: diagnose")
+        for phrase in ("the last good commit", "each boundary the data crosses", "one hypothesis at a time"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, bug_mode)
+
+    def test_the_designer_names_the_expected_behaviours_source(self):
+        bug_mode = _section(DESIGNER, "## Bug mode: diagnose")
+        self.assertIn(EXPECTED_BEHAVIOUR, bug_mode)
+        self.assertIn("Without one it is not a bug", bug_mode)
+
+    def test_a_diagnosis_with_no_source_stops_as_a_feature(self):
+        self.assertIn(NO_SOURCE_STOP, _subsection(FIX_BUG, "### 3."))
+
+    def test_the_check_reads_how_red_was_shown(self):
+        self.assertIn(RED_SHOWN_CHECK, _subsection(FIX_BUG, "### 4."))
+
+    def test_the_report_names_the_source(self):
+        self.assertIn(REPORT_NAMES_THE_SOURCE, _subsection(FIX_BUG, "### 7."))
+
+    def test_a_flaky_fix_waits_on_the_condition(self):
+        self.assertIn("wait on the condition, not a sleep", FIX_BUG.read_text(encoding="utf-8"))
+        self.assertIn("never a sleep", _section(DESIGNER, "## Bug mode: diagnose"))
+
+    def test_the_implementer_proves_red_in_a_throwaway_worktree(self):
+        work = _section(IMPLEMENTER, "## How to work")
+        for phrase in ("`git worktree add --detach", "never by reverting, stashing or checking out",
+                       "`git worktree remove --force"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, work)
+        self.assertIn("how red was shown", _section(IMPLEMENTER, "## Report"))
+
+
 if __name__ == "__main__":
     unittest.main()
