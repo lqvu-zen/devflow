@@ -1,6 +1,6 @@
 ---
 name: setup
-description: 'Adopt devflow in a project: read the codebase, draft the project profile (.claude/devflow.md) and guard config (.claude/devflow.json), start the behaviour map (docs/BEHAVIOUR.md), the status file and the plans folder, add the permission rules and the CI check, and confirm each with the maintainer before writing. Use when the user says "/devflow:setup", "set up devflow here", "use the RYOS workflow in this project", "adopt devflow", or when a devflow skill stopped because .claude/devflow.md is missing. Also use to refresh an out-of-date profile ("update the devflow profile"). Do NOT use it for feature, bug, release or status work once the profile exists.'
+description: 'Use when the user wants to adopt devflow in a project or refresh its profile: "/devflow:setup", "set up devflow here", "use the RYOS workflow in this project", "adopt devflow", "update the devflow profile", or when a devflow skill stopped because .claude/devflow.md is missing. Do NOT use it for feature, bug, release or status work once the profile exists.'
 ---
 
 # Setting up devflow in a project

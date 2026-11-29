@@ -38,6 +38,7 @@
     "next-step-7-near-miss": "run-plan",
     "run-plan-4-near-miss": "next-step",
     "run-plan-5-near-miss": "next-step",
-    "run-plan-6-near-miss": "manage-project"
+    "run-plan-6-near-miss": "manage-project",
+    "setup-2-near-miss": "manage-project"
   }
 }

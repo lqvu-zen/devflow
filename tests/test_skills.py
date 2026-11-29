@@ -786,6 +786,19 @@ class TestSkillFiles(unittest.TestCase):
             ),
         )
 
+    def test_no_shipped_description_names_an_agent_or_a_model(self):
+        shipped = [path for path in _skill_mds() if PROJECT_SKILLS.as_posix() not in path.as_posix()]
+        names = ["Opus", "Sonnet", "Haiku", *(path.stem for path in _agent_files())]
+        pattern = re.compile(rf"\b(?:{'|'.join(map(re.escape, names))})\b", re.IGNORECASE)
+        self.assertTrue(shipped)
+        self.assertTrue(_agent_files())
+        found = [
+            f"{path.relative_to(ROOT).as_posix()}: {name}"
+            for path in shipped
+            for name in pattern.findall(_front_matter(path)["description"])
+        ]
+        self.assertEqual(found, [])
+
     def test_every_skill_file_has_crlf_endings(self):
         self.assertEqual(_across_roots(_lf_files), [])
 

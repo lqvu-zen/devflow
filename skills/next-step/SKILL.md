@@ -1,6 +1,6 @@
 ---
 name: next-step
-description: 'Continue the project''s plan: find the next step the way the session-start summary does (the current plan''s next open step in Order that no other tab has claimed, else the next plan''s first ready step), then run it through the skill its Who does what row names, /devflow:add-feature or /devflow:fix-bug, which claims it and updates its Status row. Stops, editing nothing, at an uncleared Gate, a project-manager step, a step done by hand or by another skill, or when no step can start. Use when the user says "continue the plan", "next step", "what''s next, do it", or pastes the continue prompt. Do NOT use when the user names a step or describes a feature or bug (use add-feature or fix-bug), or asks where things stand or what is left (use manage-project).'
+description: 'Continue the project''s plan by one step in this session. Use when the user says "continue the plan", "next step", "what''s next, do it", or pastes the continue prompt. Do NOT use when the user names a step or describes a feature or bug (use add-feature or fix-bug), or asks where things stand or what is left (use manage-project).'
 ---
 
 # Continuing the plan

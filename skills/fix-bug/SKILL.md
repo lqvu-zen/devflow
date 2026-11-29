@@ -1,6 +1,6 @@
 ---
 name: fix-bug
-description: 'Diagnose and fix a bug the devflow way: reproduce it, prove it with a failing test, find the root cause with a fresh Opus agent, fix it with a Sonnet agent, review with a fresh Opus agent, commit and push, and record the escape when the bug got past a release. Uses the project''s behaviour map and architecture rules from .claude/devflow.md. Use whenever the user reports the product misbehaves: a crash, traceback, freeze or hang, wrong output, a setting that doesn''t stick, a broken migration, "X used to work and now doesn''t", or a red CI run, even when they just describe the broken behaviour without saying "bug". Do NOT use it to add capabilities (use add-feature), to cut a release (use release), or for status and planning (use manage-project).'
+description: 'Invoke this skill for every report that the product misbehaves; do not search or edit the code first. Use it whenever the user reports a crash, traceback, freeze or hang, wrong output, a setting that doesn''t stick, a broken migration, "X used to work and now doesn''t", or a red CI run, even when they just describe the broken behaviour without saying "bug". Do NOT use it to add capabilities (use add-feature), to cut a release (use release), or for status and planning (use manage-project).'
 ---
 
 # Fixing a bug

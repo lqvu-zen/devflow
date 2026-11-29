@@ -1,6 +1,6 @@
 ---
 name: release
-description: 'Cut a release the devflow way, through a release candidate: ask the maintainer for the version, commit it, build every artifact, pass the release gate, publish vX.Y.Z-rcN as a pre-release, have the tester agent and the maintainer test it, then promote the same commit to vX.Y.Z after a fresh release review. Reads the build, gate, publish and lineup details from the Release section of .claude/devflow.md. Use whenever the user wants to ship: "cut a release", "release v1.6.5", "make a release candidate", "cut an rc", "promote the rc", "publish a new version", "ship it", "tag a release". Do NOT use it to write features (add-feature), fix bugs (fix-bug), or for status (manage-project).'
+description: 'Use whenever the user wants to ship a new version of the project: "cut a release", "release v1.6.5", "make a release candidate", "cut an rc", "promote the rc", "publish a new version", "ship it", "tag a release". Do NOT use it to write features (add-feature), fix bugs (fix-bug), or for status (manage-project).'
 ---
 
 # Releasing
