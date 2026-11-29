@@ -2,7 +2,7 @@
 name: release-waits-for-the-version
 tags: [release, behaviour]
 runs: 3
-plugins: [., plugins/devflow-release]
+plugins: [../../../.., ../../../../plugins/devflow-release]
 max_turns: 30
 timeout_seconds: 900
 allowed_tools: [Read, Glob, Grep, Skill, Agent, Bash, Write, Edit, TodoWrite]

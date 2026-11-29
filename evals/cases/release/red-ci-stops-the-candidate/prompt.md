@@ -2,7 +2,7 @@
 name: release-red-ci-stops-the-candidate
 tags: [release, behaviour]
 runs: 2
-plugins: [., plugins/devflow-release]
+plugins: [../../../.., ../../../../plugins/devflow-release]
 max_turns: 40
 timeout_seconds: 900
 allowed_tools: [Read, Glob, Grep, Skill, Agent, Bash, Write, Edit, TodoWrite]

@@ -437,10 +437,10 @@ class TestSelect(_SelectRepo):
             "plugins/x/skills/y/SKILL.md": skill_file("y", "yes", "body one"),
             "evals/depends.json": json.dumps(depends),
             "evals/cases/trigger/y-1-fires/prompt.md":
-                "---\nname: trigger-y-1-fires\ntags: [trigger]\nruns: 1\nplugins: [., plugins/x]\n---\n\nDo it.\n",
+                "---\nname: trigger-y-1-fires\ntags: [trigger]\nruns: 1\nplugins: [../../../.., ../../../../plugins/x]\n---\n\nDo it.\n",
             "evals/cases/trigger/y-1-fires/graders/a.md": grader("type: llm"),
             "evals/cases/y/plain/prompt.md":
-                "---\nname: y-plain\ntags: [behaviour]\nruns: 1\nplugins: [., plugins/x]\n---\n\nDo it.\n",
+                "---\nname: y-plain\ntags: [behaviour]\nruns: 1\nplugins: [../../../.., ../../../../plugins/x]\n---\n\nDo it.\n",
             "evals/cases/y/plain/graders/a.md": grader("type: llm"),
         }
 
@@ -1009,21 +1009,47 @@ def covered(path: str, entries: list[str]) -> bool:
                for entry in entries)
 
 
+def plugin_entries(raw: str) -> list[str]:
+    return [item.strip() for item in raw.strip().strip("[]").split(",") if item.strip()]
+
+
+def loaded_folders(case_folder: Path, raw: str) -> list[Path]:
+    return [Path(entry) if Path(entry).is_absolute() else (case_folder / entry).resolve()
+            for entry in plugin_entries(raw)]
+
+
 def plugin_case_problems(root: Path, depends: dict) -> list[str]:
+    root = root.resolve()
     problems = []
     for case in ev.find_cases(root, depends):
         fields, _ = ev.frontmatter((case.folder / "prompt.md").read_text(encoding="utf-8"))
-        declared = {item.strip() for item in fields.get("plugins", "").strip("[]").split(",")}
+        raw = fields.get("plugins", "")
+        folders = loaded_folders(case.folder, raw) if raw else []
+        for entry in plugin_entries(raw):
+            if Path(entry).is_absolute():
+                problems.append(f"{case.rel}: plugins entry {entry} is absolute, so it names nothing on another checkout")
+        for folder in folders:
+            if not (folder / ".claude-plugin" / "plugin.json").is_file():
+                problems.append(f"{case.rel}: plugins entry resolves to {folder}, which holds no plugin")
+            elif folder != root and root not in folder.parents:
+                problems.append(f"{case.rel}: plugins entry resolves to {folder}, outside the repo")
         for target in (case.skill, case.points_at):
             if not target:
                 continue
             parts = ev.skill_path(root, target).split("/")
             if parts[0] != "plugins":
                 continue
-            wanted = {".", f"plugins/{parts[1]}"}
-            if not wanted <= declared:
-                problems.append(f"{case.rel}: loads {target} from plugins/{parts[1]} but prompt.md has no plugins: key naming . and plugins/{parts[1]}")
+            if not {root, root / "plugins" / parts[1]} <= set(folders):
+                problems.append(f"{case.rel}: loads {target} from plugins/{parts[1]} but its plugins: key, resolved from the case's folder, does not load the repo root and plugins/{parts[1]}")
     return sorted(set(problems))
+
+
+def plugin_repo(root: Path, line: str) -> None:
+    _write_file(root / ".claude-plugin" / "plugin.json", '{"name": "devflow"}\n')
+    _write_file(root / "plugins" / "x" / ".claude-plugin" / "plugin.json", '{"name": "x"}\n')
+    _write_file(root / "plugins" / "x" / "skills" / "y" / "SKILL.md", skill_file("y", "d", "b"))
+    _write_file(root / "evals" / "cases" / "trigger" / "y-1-fires" / "prompt.md",
+                f"---\nname: trigger-y-1-fires\n{line}\n---\n\nDo it.\n")
 
 
 class TestEvalFiles(unittest.TestCase):
@@ -1072,17 +1098,47 @@ class TestEvalFiles(unittest.TestCase):
     def test_a_plugin_case_without_a_plugins_key_is_named(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            _write_file(root / "plugins" / "x" / "skills" / "y" / "SKILL.md", skill_file("y", "d", "b"))
+            plugin_repo(root, "plugins: [../../../.., ../../../../plugins/x]")
             _write_file(root / "skills" / "z" / "SKILL.md", skill_file("z", "d", "b"))
-            declared = "---\nname: trigger-y-1-fires\nplugins: [., plugins/x]\n---\n\nDo it.\n"
             bare = "---\nname: trigger-y-2-fires\n---\n\nDo it.\n"
             root_only = "---\nname: trigger-z-1-fires\n---\n\nDo it.\n"
-            _write_file(root / "evals" / "cases" / "trigger" / "y-1-fires" / "prompt.md", declared)
             _write_file(root / "evals" / "cases" / "trigger" / "y-2-fires" / "prompt.md", bare)
             _write_file(root / "evals" / "cases" / "trigger" / "z-1-fires" / "prompt.md", root_only)
             found = plugin_case_problems(root, {})
         self.assertEqual(1, len(found), found)
         self.assertTrue(found[0].startswith("evals/cases/trigger/y-2-fires:"), found)
+
+    def test_plugins_entries_named_from_the_repo_root_are_named(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            plugin_repo(root, "plugins: [., plugins/x]")
+            found = plugin_case_problems(root, {})
+        self.assertNotEqual([], found)
+        self.assertTrue(all(p.startswith("evals/cases/trigger/y-1-fires:") for p in found), found)
+
+    def test_plugins_entries_climbing_from_the_case_folder_to_the_repo_pass(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            plugin_repo(root, "plugins: [../../../.., ../../../../plugins/x]")
+            found = plugin_case_problems(root, {})
+        self.assertEqual([], found)
+
+    def test_an_entry_climbing_out_of_the_repo_is_named(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "repo"
+            plugin_repo(root, "plugins: [../../../../.., ../../../../plugins/x]")
+            _write_file(Path(temp) / ".claude-plugin" / "plugin.json", '{"name": "outer"}\n')
+            found = plugin_case_problems(root, {})
+        self.assertTrue(any("outside the repo" in p for p in found), found)
+
+    def test_an_absolute_entry_is_named(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            plugin_repo(root, f"plugins: [{root.as_posix()}, ../../../../plugins/x]")
+            found = plugin_case_problems(root, {})
+        self.assertEqual(1, len(found), found)
+        self.assertTrue(found[0].startswith("evals/cases/trigger/y-1-fires:"), found)
+        self.assertIn("is absolute", found[0])
 
     def test_depends_names_each_plugin_tool_a_skill_runs(self):
         problems = []
