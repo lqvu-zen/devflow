@@ -44,4 +44,4 @@ If there are no blockers, end with the line `READY TO COMMIT`. If a "Done when" 
 
 ## Re-review (diff mode)
 
-When your brief carries the earlier review's findings and the earlier diff file's path beside the fresh one, review only those findings (each fixed or not, with `file:line`) and what changed between the two files (`git diff --no-index <earlier> <fresh>`). A BLOCKER in lines the fix changed counts; a new point on code the fix left alone goes under For the report.
+When your brief carries the earlier review's findings and the earlier diff file's path beside the fresh one, review only those findings (each fixed or not, with `file:line`) and what changed between the two files (`git diff --no-index <earlier> <fresh>`). A BLOCKER in lines the fix changed counts; a new point on code the fix left alone goes under For the report. A finding the implementer answered as wrong: check its evidence yourself; it stands unless the evidence holds.

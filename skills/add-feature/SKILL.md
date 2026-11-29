@@ -15,20 +15,20 @@ Everything specific to this project is in **`.claude/devflow.md`**: **Project**,
 
 If `.claude/devflow.md` is missing, stop and tell the user to run `/devflow:setup` first.
 
-**You are the orchestrator.** You own the conversation with the user, the delegation below, the verification of everything you delegate, and the commit. You do **not** design the feature, write the implementation, run the tests, or review the final diff yourself. Each goes to a fresh subagent, even for small features.
+**You are the orchestrator.** You own the conversation, the delegation, the verification of everything you delegate, and the commit. You do **not** design the feature, write the implementation, run the tests, or review the final diff yourself. Each goes to a fresh subagent, even for small features.
 
 ## Who does each phase
 
-| Phase | Runs as | Model (default; the board sets it) | Why |
-|---|---|---|---|
-| 1. Understand | orchestrator (you) | session model: run from Sonnet | Owns the conversation. |
-| 2. Locate code | `devflow:locator` | Haiku | Cheap, fast search. |
-| 3. Design | `devflow:designer` | Opus, medium effort | Hardest reasoning. |
-| 4. Implement / test / fix | `devflow:implementer` | Sonnet (Opus, medium effort, when escalated) | Strong coder; fast across the fix loop. |
-| 4b. Verify | orchestrator (you) | session model | Re-runs tests and walks the checklist. |
-| 5. Review | `devflow:reviewer` | Opus, medium effort | Fresh eyes on the diff. |
-| 6. Commit & push | orchestrator (you) | session model | Mechanical. |
-| 7. Report | orchestrator (you) | session model | Summary. |
+| Phase | Runs as | Model (default; the board sets it) |
+|---|---|---|
+| 1. Understand | orchestrator (you) | session model: run from Sonnet |
+| 2. Locate code | `devflow:locator` | Haiku |
+| 3. Design | `devflow:designer` | Opus, medium effort |
+| 4. Implement / test / fix | `devflow:implementer` | Sonnet (Opus, medium effort, when escalated) |
+| 4b. Verify | orchestrator (you) | session model |
+| 5. Review | `devflow:reviewer` | Opus, medium effort |
+| 6. Commit & push | orchestrator (you) | session model |
+| 7. Report | orchestrator (you) | session model |
 
 **The model board.** `python <plugin>/tools/model_check.py --board` (`tools/` is two folders up from this skill's base directory) prints each role's model and effort, where each comes from, and what to pass; on every agent call pass exactly what its `pass` column shows for that role (nothing where it shows nothing), and report each line it marks `floor` or `ignored`. Run it before step 2. **Run this skill from the session model the board's `orchestrator` row names.** An area **Escalate** names takes the `implementer.escalate` row; `fix-bug`'s diagnosis takes `designer.diagnosis`.
 
@@ -44,7 +44,7 @@ If `.claude/devflow.md` is missing, stop and tell the user to run `/devflow:setu
 
 The map lists each behaviour, **every surface** it appears on, and the test that guards it (or **untested**).
 
-Step 2's locator returns the area's rows verbatim, with their IDs; the design lists **every surface** the change touches; the implementer adds or updates the entries (a new behaviour gets a new one) and checks every surface; the reviewer treats an unchecked surface or a missing entry as a blocker; the map goes in the change's commit.
+Step 2's locator returns the area's rows verbatim, with their IDs; the design lists **every surface** the change touches; the implementer adds or updates the entries and checks every surface; the reviewer treats an unchecked surface or a missing entry as a blocker; the map goes in the change's commit.
 
 With no map yet, say so in the report and suggest `/devflow:setup`; don't block on it.
 
@@ -117,7 +117,7 @@ When the agent returns, **verify before moving on**. Run `python <plugin>/tools/
 - [ ] For a UI change, a screenshot exists for each state to capture, or the report says why not.
 - [ ] The version is untouched.
 
-If anything's off, fix it inline or send the implementer a follow-up via SendMessage.
+**The implementer's report.** Send a failed check back by SendMessage, and the answer to **needs context**, asking the maintainer when you can't answer; **blocked** goes to the maintainer. Never resend a brief unchanged. Its answer to a BLOCKER goes in the re-review's brief. Its unrelated red tests and problems left alone go in your report.
 
 ### 5. Review with a fresh Opus agent
 
@@ -143,4 +143,4 @@ If this was a plan step, set its Status row to `done`, with the commit hash and 
 
 ### 7. Report back
 
-Tell the user, briefly: what was added and where it shows, which files changed, the commit hash, whether CI on it went green, any `**Gate:**` line that still waits for the maintainer and what they have to do, the "needs a human" items (unreached UI states too), and any known limitation or follow-up worth doing next. For new UI, end with the implementer's **UI floor**, one line per build.md §5 item (contrast, text measure, states, target size, tokens, worst-case data, motion) marked met, not met or not checked (an item it left out is not checked).
+Tell the user, briefly: what was added and where it shows, which files changed, the commit hash, whether CI on it went green, any `**Gate:**` line that still waits for the maintainer and what they have to do, the "needs a human" items (unreached UI states too), and any follow-up worth doing next. For new UI, end with the implementer's **UI floor**, one line per build.md §5 item (contrast, text measure, states, target size, tokens, worst-case data, motion) marked met, not met or not checked (an item it left out is not checked).

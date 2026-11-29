@@ -21,16 +21,16 @@ Everything specific to this project is in **`.claude/devflow.md`**: **Project**,
 
 ## Who does each phase
 
-| Phase | Runs as | Model (default; the board sets it) | Why |
-|---|---|---|---|
-| 1. Reproduce & scope | orchestrator (you) | session model: run from Sonnet | Owns the conversation; pins down the repro and expected vs. actual. |
-| 2. Locate code | `devflow:locator` | Haiku | Cheap, fast search; returns the suspect code for diagnosis. |
-| 3. Diagnose + failing test | `devflow:designer` (bug mode) | Opus, medium effort (the board's `designer.diagnosis`) | Hardest reasoning: root cause and the minimal correct fix. |
-| 4. Fix / verify | `devflow:implementer` | Sonnet (Opus, medium effort, when escalated) | Strong coder; fast across the fix-and-re-run loop. |
-| 4b. Verify | orchestrator (you) | session model | Re-runs tests and walks the checklist. |
-| 5. Review | `devflow:reviewer` | Opus, medium effort | Confirms the fix addresses the cause, not the symptom, with no new regressions. |
-| 6. Commit & push | orchestrator (you) | session model | Mechanical. |
-| 7. Report | orchestrator (you) | session model | Summary. |
+| Phase | Runs as | Model (default; the board sets it) |
+|---|---|---|
+| 1. Reproduce & scope | orchestrator (you) | session model: run from Sonnet |
+| 2. Locate code | `devflow:locator` | Haiku |
+| 3. Diagnose + failing test | `devflow:designer` (bug mode) | Opus, medium effort (the board's `designer.diagnosis`) |
+| 4. Fix / verify | `devflow:implementer` | Sonnet (Opus, medium effort, when escalated) |
+| 4b. Verify | orchestrator (you) | session model |
+| 5. Review | `devflow:reviewer` | Opus, medium effort |
+| 6. Commit & push | orchestrator (you) | session model |
+| 7. Report | orchestrator (you) | session model |
 
 **The model board.** `python <plugin>/tools/model_check.py --board` (`tools/` is two folders up from this skill's base directory) prints each role's model and effort, where each comes from, and what to pass; on every agent call pass exactly what its `pass` column shows for that role (nothing where it shows nothing), and report each line it marks `floor` or `ignored`. Run it before step 2. **Run this skill from the session model the board's `orchestrator` row names.** An area **Escalate** names takes the `implementer.escalate` row; `fix-bug`'s diagnosis takes `designer.diagnosis`.
 
@@ -165,6 +165,8 @@ When the agent returns, **verify before moving on**. Run `python <plugin>/tools/
 - [ ] Edits stay inside **Edit bounds**.
 - [ ] The map entry is updated; an escape has its § Escapes line and its check.
 - [ ] For a UI bug, the broken state and each state the plan names have a screenshot, or the report says why not.
+
+**The implementer's report.** Send a failed check back by SendMessage, and the answer to **needs context**, asking the maintainer when you can't answer; **blocked** goes to the maintainer. Never resend a brief unchanged. Its answer to a BLOCKER goes in the re-review's brief. Its unrelated red tests and problems left alone go in your report.
 
 ### 5. Review before commit
 

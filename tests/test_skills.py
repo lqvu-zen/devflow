@@ -80,6 +80,7 @@ SHARED_RULES = {
     "**Deciding without asking.**": BEFORE_YOU_START,
     "**Wait for the maintainer's yes.**": "The workflow",
     "**After the review.**": "The workflow",
+    "**The implementer's report.**": "The workflow",
 }
 MANAGER_OWNS = "## What you own, and what you never touch"
 MANAGER_PLAN_EDIT_RULE = (
@@ -2045,6 +2046,54 @@ class TestReviewerRigour(unittest.TestCase):
                 rules = next(line for line in _first_section(path)[1] if line.startswith(STOP_RULES))
                 self.assertIn("A reviewer's BLOCKERS get one more round (fix, re-review).", rules)
                 self.assertIn("don't start a third round", rules)
+
+
+IMPLEMENTER_REPORT_LEAD = "**The implementer's report.**"
+IMPLEMENTER_REPORT = (
+    "**The implementer's report.** Send a failed check back by SendMessage, and the answer to **needs "
+    "context**, asking the maintainer when you can't answer; **blocked** goes to the maintainer. Never resend a "
+    "brief unchanged. Its answer to a BLOCKER goes in the re-review's brief. Its unrelated red tests and "
+    "problems left alone go in your report."
+)
+REVIEWER_ANSWERED_FINDING = (
+    "A finding the implementer answered as wrong: check its evidence yourself; it stands unless the evidence "
+    "holds."
+)
+
+
+class TestImplementerReport(unittest.TestCase):
+    def test_the_paragraph_is_the_same_words_once_in_each_skills_step_4(self):
+        for path in (ADD_FEATURE, FIX_BUG):
+            with self.subTest(skill=path.parent.name):
+                self.assertEqual(path.read_text(encoding="utf-8").count(IMPLEMENTER_REPORT_LEAD), 1)
+                self.assertEqual(_paragraph(path, IMPLEMENTER_REPORT_LEAD), IMPLEMENTER_REPORT)
+                self.assertIn(IMPLEMENTER_REPORT, _subsection(path, "### 4."))
+
+    def test_add_feature_no_longer_fixes_inline(self):
+        self.assertNotIn("fix it inline", ADD_FEATURE.read_text(encoding="utf-8"))
+
+    def test_the_report_has_the_statuses_and_the_new_lists(self):
+        report = _section(IMPLEMENTER, "## Report")
+        for phrase in ("**Status**", "needs context", "blocked", "**Red, not from this change**",
+                       "**Findings**", "**Left alone**"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, report)
+
+    def test_how_to_work_has_surgical_changes_and_review_findings(self):
+        work = _section(IMPLEMENTER, "## How to work")
+        for phrase in ("**Surgical changes.**", "Every changed line traces to the plan",
+                       "every caller, test and fixture the change breaks", "**Review findings.**"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, work)
+
+    def test_the_stop_rule_spends_no_round_on_unrelated_red_and_resets_none(self):
+        stop = _section(IMPLEMENTER, "## Stop rule")
+        for phrase in ("spend no round on it", "resets no round"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, stop)
+
+    def test_the_re_review_checks_an_answered_finding(self):
+        self.assertIn(REVIEWER_ANSWERED_FINDING, _section(REVIEWER, "## Re-review (diff mode)"))
 
 
 if __name__ == "__main__":
