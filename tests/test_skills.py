@@ -2110,7 +2110,8 @@ NO_SOURCE_STOP = (
     "hand the maintainer the decision as a feature (`/devflow:add-feature`)."
 )
 RED_SHOWN_CHECK = (
-    "- [ ] The report says how the regression test was shown failing on the old code, and it passes on the fix."
+    "- [ ] The report says how the regression test was shown failing on the old code and under its "
+    "`Fails if:` change, and it passes on the fix."
 )
 REPORT_NAMES_THE_SOURCE = "what was broken, its root cause and the expected behaviour's source,"
 
@@ -2153,6 +2154,64 @@ class TestRootCauseAndProofOfRed(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, work)
         self.assertIn("how red was shown", _section(IMPLEMENTER, "## Report"))
+
+
+FAILS_IF = "`Fails if:`"
+MUTATIONS = ("a wrong constant or argument, a wrong branch, a missing side effect, an empty or default return, "
+             "a missing check for zero, empty or malformed input")
+SAME_WORDS_EXCEPTION = ("a test that a rule written in several places is the same words everywhere checks "
+                        "that rule")
+
+
+class TestTestsNameTheBreak(unittest.TestCase):
+    def test_the_designers_failing_test_comes_with_its_fails_if_line(self):
+        self.assertIn("following **Test rules** below, with its `Fails if:` line",
+                      _section(DESIGNER, "## Bug mode: diagnose"))
+
+    def test_the_designers_test_rules(self):
+        rules = _section(DESIGNER, "## Test rules")
+        for phrase in (FAILS_IF, MUTATIONS, "**Literal expectations**", "never computed with the code under test",
+                       "**No change detectors**", SAME_WORDS_EXCEPTION, "a mock earns no assertion",
+                       "not only the fields the test reads", "a method only tests call lives in the test utilities"):
+            with self.subTest(phrase=phrase[:40]):
+                self.assertIn(phrase, rules)
+
+    def test_the_reviewers_tests_item(self):
+        checks = _section(REVIEWER, "## What to check (diff mode)")
+        item = next(line for line in checks.splitlines() if line.startswith("5. **Tests**"))
+        for phrase in (FAILS_IF, "would go red under it", "a change the test stays green under, is a BLOCKER",
+                       "never computed with the code under test", "change detector", SAME_WORDS_EXCEPTION,
+                       "an assertion on a mock", "a mock missing fields the real structure has",
+                       "a method in the production code that only tests call"):
+            with self.subTest(phrase=phrase[:40]):
+                self.assertIn(phrase, item)
+
+    def test_the_exception_is_one_sentence_in_each_agent_and_names_no_devflow_file(self):
+        for path in (DESIGNER, REVIEWER):
+            text = path.read_text(encoding="utf-8")
+            with self.subTest(agent=path.name):
+                self.assertEqual(text.count(SAME_WORDS_EXCEPTION), 1)
+                rules = (_section(path, "## Test rules") if path == DESIGNER
+                         else next(line for line in _section(path, "## What to check (diff mode)").splitlines()
+                                   if line.startswith("5. **Tests**")))
+                for name in ("test_skills", "TestModelRules", "devflow"):
+                    self.assertNotIn(name, rules)
+
+    def test_the_implementer_breaks_the_line_in_the_worktree_and_reports_it(self):
+        work = _section(IMPLEMENTER, "## How to work")
+        for phrase in ("**Prove each `Fails if:` line.**", "never in your checkout",
+                       "add a case that goes red under it, as a fix round"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, work)
+        self.assertIn("is not a verify run and counts no round", _section(IMPLEMENTER, "## Stop rule"))
+        report = _section(IMPLEMENTER, "## Report")
+        for phrase in ("the line you broke", "the test's red output"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, report)
+
+    def test_fix_bugs_review_asks_for_the_break(self):
+        self.assertIn("would go red under its `Fails if:` change", _subsection(FIX_BUG, "### 5."))
+        self.assertNotIn("genuinely covers the bug", FIX_BUG.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

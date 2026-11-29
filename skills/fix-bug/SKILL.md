@@ -155,11 +155,11 @@ Present the diagnosis and fix plan to the user; proceed once they're on board. W
 Agent({ description: "Fix <bug>", subagent_type: "devflow:implementer", prompt: <self-contained brief> })
 ```
 
-The brief includes, verbatim: the root cause and fix plan; the failing test to add; the whole **Architecture rules** section (the fix must not trade one violation for another); the **Verify**, **Edit bounds** and **See it working** sections; the escape line and its check, if any; and: *"Apply the fix and add the failing test, then run every Verify command and the repro; at most two fix rounds after the first run, then stop and report what is still red. Do not commit or push. Report files changed, the regression test going red to green, the final suite result, and a one-line repro-gone note."*
+The brief includes, verbatim: the root cause and fix plan; the failing test to add; the whole **Architecture rules** section (the fix must not trade one violation for another); the **Verify**, **Edit bounds** and **See it working** sections; the escape line and its check, if any; and: *"Apply the fix and add the failing test, then run every Verify command and the repro; at most two fix rounds after the first run, then stop and report what is still red. Do not commit or push. Report as your instructions say, with a one-line repro-gone note."*
 
 When the agent returns, **verify before moving on**. Run `python <plugin>/tools/review_diff.py` and the main test command yourself, then check the diff file it prints, new untracked files and their content included:
 
-- [ ] The report says how the regression test was shown failing on the old code, and it passes on the fix.
+- [ ] The report says how the regression test was shown failing on the old code and under its `Fails if:` change, and it passes on the fix.
 - [ ] The fix addresses the root cause from step 3, not just the symptom.
 - [ ] Every rule in **Architecture rules** holds in the changed code.
 - [ ] Edits stay inside **Edit bounds**.
@@ -174,7 +174,7 @@ When the agent returns, **verify before moving on**. Run `python <plugin>/tools/
 Agent({ description: "Review fix for <bug>", subagent_type: "devflow:reviewer", prompt: <self-contained brief> })
 ```
 
-The brief includes, verbatim: the bug and repro; the root cause and plan; the path of a fresh diff file, new untracked files and their content included (never its text); the whole **Architecture rules** section; the map rows; and: *"Diff mode. Review ONLY the diff and the files it modifies. Confirm the change fixes the stated root cause, that the regression test genuinely covers the bug, and that no architecture rule is broken or new regression introduced. Do NOT edit anything. Report BLOCKERS, SUGGESTIONS and OK. If there are no blockers, end with 'READY TO COMMIT'."*
+The brief includes, verbatim: the bug and repro; the root cause and plan; the path of a fresh diff file, new untracked files and their content included (never its text); the whole **Architecture rules** section; the map rows; and: *"Diff mode. Review ONLY the diff and the files it modifies. Confirm the change fixes the stated root cause, and that the regression test covers the bug and would go red under its `Fails if:` change. Do NOT edit anything. Report BLOCKERS, SUGGESTIONS and OK. If there are no blockers, end with 'READY TO COMMIT'."*
 
 **After the review.** Settle each **Cannot verify from the diff** item yourself; a confirmed gap is a BLOCKER. A **plan-mandated** defect, found by step 4's check or the review, is never fixed against the plan: it stops the step for the maintainer, even when deciding without asking. Other BLOCKERS go to the implementer, then a re-review within the stop rules, its brief adding the findings and the earlier diff file's path; its new points on untouched code go to your report. Proceed only on `READY TO COMMIT`.
 
