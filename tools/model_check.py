@@ -17,6 +17,7 @@ from session_extract import recent_sessions, sessions_folder
 MODELS = ("haiku", "sonnet", "opus")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 MAY_MOVE_DOWN = {"designer", "implementer", "tester"}
+PART_ROLES = ("locator", "designer", "implementer", "reviewer", "tester")
 AGENT_TOOLS = ("Agent", "Task")
 PINS_DIR = Path(__file__).resolve().parents[1] / "agents"
 HOOKS_DIR = Path(__file__).resolve().parents[1] / "hooks"
@@ -151,6 +152,17 @@ def _below(expect: Expect, floor: Expect) -> bool:
     if floor.effort in EFFORTS and expect.effort in EFFORTS:
         return EFFORTS.index(expect.effort) < EFFORTS.index(floor.effort)
     return False
+
+
+def part_refusal(role: str, expect: Expect, pins: dict[str, Expect], moved: set[str],
+                 diagnosis: bool) -> str | None:
+    if role not in PART_ROLES:
+        return f"a part is a {', '.join(PART_ROLES[:-1])} or {PART_ROLES[-1]} line"
+    if role in moved:
+        return f"--part takes the place of the {role} --model line; give one or the other"
+    if role == "designer" and diagnosis and _below(expect, DIAGNOSIS_FLOOR):
+        return f"fix-bug's diagnosis may not move below {shown(DIAGNOSIS_FLOOR)}"
+    return refusal(role, expect, pins)
 
 
 def shown(expect: Expect | None) -> str:
@@ -320,7 +332,7 @@ def _model_line_keys(role: str, keys: tuple[str, ...]) -> list[str]:
 
 
 def board_rows(config: object, pins: dict[str, Expect], lines=(), parts=(),
-               user=None) -> tuple[list[Row], list[tuple[str, str]]]:
+               user=None, diagnosis: bool = False) -> tuple[list[Row], list[tuple[str, str]]]:
     defaults = board_defaults(pins)
     current = dict(defaults)
     extra = tuple(role for role in sorted(pins) if role not in BOARD_KEYS)
@@ -380,26 +392,22 @@ def board_rows(config: object, pins: dict[str, Expect], lines=(), parts=(),
                 continue
             current[key] = expect
     rows = [Row(key, agent_of(key), current[key], "") for key in keys]
-    accepted: list[Expect] = []
+    accepted: dict[str, list[Expect]] = {role: [] for role in PART_ROLES}
     for text in parts:
         try:
             role, expect = parse_model_line(text)
         except ValueError as error:
             notes.append(("not followed", str(error)))
             continue
-        if role != "implementer":
-            reason = "a part is an implementer line"
-        elif "implementer" in moved:
-            reason = "--part takes the place of an implementer --model line; give one or the other"
-        else:
-            reason = refusal(role, expect, pins)
+        reason = part_refusal(role, expect, pins, moved, diagnosis)
         if reason:
             notes.append(("not followed", f"{text!r}: {reason}"))
             continue
-        accepted.append(expect)
-    for number, part in enumerate(accepted, 1):
-        label = f"part {number} of {len(accepted)}"
-        rows.append(Row(f"implementer {label}", "implementer", Expect(part.model, part.effort, label), ""))
+        accepted[role].append(expect)
+    for role, found in accepted.items():
+        for number, part in enumerate(found, 1):
+            label = f"part {number} of {len(found)}"
+            rows.append(Row(f"{role} {label}", role, Expect(part.model, part.effort, label), ""))
     return [row._replace(passes=pass_text(row, pins)) for row in rows], notes
 
 
@@ -590,6 +598,14 @@ def expectations_from(rows: list[Row], escalated: bool = False, diagnosis: bool 
     return {role: by_key[key] for role, key in chosen.items() if by_key.get(key) is not None}
 
 
+def parts_by_role(rows: list[Row]) -> dict[str, tuple[Expect, ...]]:
+    found: dict[str, tuple[Expect, ...]] = {}
+    for row in rows:
+        if row.agent and row.key.startswith(f"{row.agent} part "):
+            found[row.agent] = found.get(row.agent, ()) + (row.expect,)
+    return found
+
+
 def _meta(path: Path) -> dict:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -705,29 +721,31 @@ def _expected(expect: Expect | None, absent_role: bool = False) -> str:
     return f"{shown(expect)} ({expect.source})"
 
 
-def _expect_for(call: Call, expectations: dict[str, Expect], parts: tuple[Expect, ...], index: int) -> Expect | None:
+def _expect_for(call: Call, expectations: dict[str, Expect], parts: dict[str, tuple[Expect, ...]],
+                seen: Counter) -> Expect | None:
     expect = expectations.get(call.role)
-    if not parts or call.role != "implementer":
+    own = parts.get(call.role, ())
+    if not own:
         return expect
-    if index < len(parts):
-        return parts[index]
+    if seen[call.role] < len(own):
+        return own[seen[call.role]]
     if expect is None:
         return None
-    return Expect(expect.model, expect.effort, f"{expect.source}, beyond the {len(parts)} parts")
+    return Expect(expect.model, expect.effort, f"{expect.source}, beyond the {len(own)} parts")
 
 
 def format_session(path: Path, calls: list[Call], expectations: dict[str, Expect],
-                   parts: tuple[Expect, ...] = (), absent=frozenset()) -> tuple[list[str], int]:
-    parts = tuple(parts)
+                   parts: dict[str, tuple[Expect, ...]] | None = None,
+                   absent=frozenset()) -> tuple[list[str], int]:
+    parts = parts or {}
     lines = [f"session {Path(path).stem} ({path})"]
     lines.append("role | passed | ran on | effort | expected | verdict")
     mismatches = 0
     not_read: list[str] = []
-    implementer_calls = 0
+    seen: Counter = Counter()
     for number, call in enumerate(calls, 1):
-        expect = _expect_for(call, expectations, parts, implementer_calls)
-        if call.role == "implementer":
-            implementer_calls += 1
+        expect = _expect_for(call, expectations, parts, seen)
+        seen[call.role] += 1
         verdict, notes = judge(call, expect, absent)
         if verdict == "MISMATCH":
             mismatches += 1
@@ -738,8 +756,9 @@ def format_session(path: Path, calls: list[Call], expectations: dict[str, Expect
             not_read.append(f"{call.role} (call {number}): {', '.join(notes)}")
         if call.role == "general-purpose":
             not_read.append(f"{call.role} (call {number}): role not known")
-    for part in parts[implementer_calls:]:
-        not_read.append(f"{part.source} ({part.model}, {part.effort}): no implementer call")
+    for role, own in parts.items():
+        for part in own[seen[role]:]:
+            not_read.append(f"{part.source} ({part.model}, {part.effort}): no {role} call")
     if not calls:
         not_read.append("no agent calls in this session")
     lines.append(f"mismatches: {mismatches}")
@@ -813,19 +832,14 @@ def _validated(args: argparse.Namespace, pins: dict[str, Expect]) -> str | None:
             role, expect = parse_model_line(text)
         except ValueError as error:
             return str(error)
-        if role != "implementer":
-            reason = "a part is an implementer line"
-        elif "implementer" in moved:
-            reason = "--part takes the place of an implementer --model line; give one or the other"
-        else:
-            reason = refusal(role, expect, pins)
+        reason = part_refusal(role, expect, pins, moved, args.diagnosis)
         if reason:
             return f"refused {text!r}: {reason}"
     return None
 
 
 def _check(source: str, root: Path, args: argparse.Namespace, expectations: dict[str, Expect],
-           parts: tuple[Expect, ...], absent=frozenset()) -> int:
+           parts: dict[str, tuple[Expect, ...]], absent=frozenset()) -> int:
     sessions = sessions_of(source, root, args.count, args.exclude)
     if isinstance(sessions, str):
         print(f"model_check: {sessions}")
@@ -852,7 +866,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--escalated", action="store_true", help="judge the implementer by implementer.escalate")
     parser.add_argument("--diagnosis", action="store_true", help="judge the designer by designer.diagnosis")
     parser.add_argument("--model", action="append", default=[], help="'<role>: <Model>, <effort>; <why>'")
-    parser.add_argument("--part", action="append", default=[], help="'implementer: <Model>, <effort>; <what>', one per part, in order")
+    parser.add_argument("--part", action="append", default=[],
+                        help="'<role>: <Model>, <effort>; <what>', one per part of a role, in order; the role one of "
+                             + ", ".join(PART_ROLES))
     parser.add_argument("--count", type=int, default=1)
     parser.add_argument("--exclude", default="", help="session id to leave out")
     parser.add_argument("--projects-root", default=None)
@@ -873,9 +889,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"model_check: {problem}")
             return 2
     user, user_label = load_user_defaults()
-    rows, notes = board_rows(config, pins, args.model, args.part, user=user)
+    rows, notes = board_rows(config, pins, args.model, args.part, user=user, diagnosis=args.diagnosis)
     expectations = expectations_from(rows, args.escalated, args.diagnosis)
-    parts = tuple(row.expect for row in rows if row.key.startswith("implementer part "))
+    parts = parts_by_role(rows)
     if not args.board:
         print(f"model_check: board: {label}")
         print(f"model_check: user defaults: {user_label}")

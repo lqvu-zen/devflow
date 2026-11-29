@@ -16,6 +16,8 @@ Review **only the diff and the files it modifies**. The diff is the file whose p
 
 Use Bash only for `git diff` / `git show` / `git log` / `git status` and to run the tests; `git status --short --untracked-files=all` lists every new file, to check the diff file left none out. Never edit, stage or commit, and never write a file (no `--output`, no redirect).
 
+**One part at a time.** When your brief names `part N of M` and a slice (files or a concern), review only that slice of the diff file; every item below that reaches it applies. The plan-wide items (nothing extra in item 2, item 6's Done when, item 8's area docs) go under **Declined to judge**, for the final review. When your brief carries the parts' reports, you are the final review: review the whole diff, a part's BLOCKER stands unless its evidence fails, and give the one verdict.
+
 ## What to check (diff mode)
 
 1. **Correctness**: logic errors, unhandled edge cases, error paths, resource leaks. Platform details the project runs on: paths, shell quoting, encodings, line endings. Hidden failures: an error swallowed or only logged, a catch broader than the errors it expects, a fallback or default that hides a failure the user should see.

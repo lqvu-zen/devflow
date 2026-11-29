@@ -15,6 +15,7 @@ The project's facts are in `.claude/devflow.md`: what the project is, **Where th
 - Start from the **Where things live** table in your brief, then use targeted `Grep` for the names and keywords it gives you. Read narrow line ranges, not whole files, and never sweep the whole repo.
 - Follow the call chain one level each way: the function that will change, who calls it, and what it calls.
 - Look for whether the capability (or part of it) **already exists**: a helper, a method, a settings key, a column, an unused function. Finding it saves a rebuild.
+- **One part at a time.** When your brief names `part N of M` and an area, locate only that area, and return it in the same sections; the other parts cover the rest.
 
 ## What to return
 

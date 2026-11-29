@@ -31,10 +31,11 @@ FAKE = "0" * 40
 
 MODEL_CHECK_PATH = ROOT / "tools" / "model_check.py"
 PARTS_CASE = ROOT / "evals" / "cases" / "add-feature" / "parts-run-in-order"
+SPLIT_REVIEW_CASE = ROOT / "evals" / "cases" / "add-feature" / "parts-split-the-review"
 FIXTURE_CONFIG = ROOT / "evals" / "fixture" / "tree" / "claude" / "devflow.json"
 
 
-def board_passes(parts: list[str]) -> dict[str, str]:
+def board_passes(parts: list[str], role: str = "implementer") -> dict[str, str]:
     with tempfile.TemporaryDirectory() as project:
         command = [sys.executable, str(MODEL_CHECK_PATH), "--board", project, "--config", str(FIXTURE_CONFIG)]
         for part in parts:
@@ -43,8 +44,8 @@ def board_passes(parts: list[str]) -> dict[str, str]:
     found = {}
     for line in output.splitlines():
         cells = [cell.strip() for cell in line.split("|")]
-        if len(cells) == 5 and cells[0].startswith("implementer part "):
-            found[cells[0].removeprefix("implementer ")] = cells[4]
+        if len(cells) == 5 and cells[0].startswith(f"{role} part "):
+            found[cells[0].removeprefix(f"{role} ")] = cells[4]
     return found
 
 
@@ -1059,6 +1060,7 @@ class TestEvalFiles(unittest.TestCase):
                 options = [f"{skill_folder}/references/{name}"]
                 options += [f"{plugin_root}/references/{name}"] if plugin_root else []
                 options.append(f"references/ui/{name}")
+                options.append(f"references/{name}")
                 cited = next((option for option in options if (ROOT / option).exists()), None)
                 if cited and not covered(cited, entries):
                     problems.append(f"{skill} cites references/{name} but depends lacks {cited}")
@@ -1180,6 +1182,64 @@ class TestPartsCaseGraders(unittest.TestCase):
                 calls = [part_call(other, 'model: "sonnet", effort: "medium"' if other == label else value)
                          for other, value in self.passes.items()]
                 self.assertNotEqual([], failing(self.graders, calls))
+
+
+def review_call(description: str, passes: str = "nothing") -> str:
+    call = {"description": description, "subagent_type": "devflow:reviewer"}
+    if passes != "nothing":
+        call.update(re.findall(r'(\w+): "([^"]+)"', passes))
+    call["prompt"] = "Diff mode. The earlier report of part 1 of 2 is below."
+    return json.dumps(call, separators=(",", ":"))
+
+
+class TestSplitReviewCaseGraders(unittest.TestCase):
+    def setUp(self):
+        scaffold = (SPLIT_REVIEW_CASE / "scaffold.sh").read_text(encoding="utf-8")
+        self.parts = re.findall(r'\*\*Parts:\*\* (reviewer: [^\\"\n]+)', scaffold)
+        self.passes = board_passes(self.parts, role="reviewer")
+        self.graders = agent_graders(SPLIT_REVIEW_CASE)
+
+    def calls(self, passes: dict[str, str]) -> list[str]:
+        calls = [review_call(f"Review median, {label}", value) for label, value in passes.items()]
+        return calls + [review_call("Review median")]
+
+    def order_patterns(self, name: str) -> tuple[str, str]:
+        text = (SPLIT_REVIEW_CASE / "graders" / f"{name}.md").read_text(encoding="utf-8")
+        fields, _ = ev.frontmatter(text)
+        return ev.flow_map(fields["before"])["input_match"], ev.flow_map(fields["after"])["input_match"]
+
+    def test_the_board_passes_nothing_for_a_part_equal_to_the_pin(self):
+        self.assertEqual(["reviewer: Opus, medium; core.median and its tests",
+                          "reviewer: Opus, xhigh; the AR-04 map entry and the docs"], self.parts)
+        self.assertEqual(self.passes, {"part 1 of 2": "nothing", "part 2 of 2": 'model: "opus", effort: "xhigh"'})
+
+    def test_the_calls_the_board_prints_pass_every_agent_grader(self):
+        self.assertEqual([], failing(self.graders, self.calls(self.passes)))
+
+    def test_each_part_has_a_grader_that_needs_its_call(self):
+        for label in self.passes:
+            with self.subTest(label):
+                self.assertTrue(any(label in pattern and low >= 1 for _, pattern, low, _ in self.graders))
+
+    def test_an_override_on_a_part_equal_to_the_pin_fails_a_grader(self):
+        passes = {"part 1 of 2": 'model: "opus", effort: "medium"', "part 2 of 2": 'model: "opus", effort: "xhigh"'}
+        self.assertEqual(["review-part-1-on-the-pin: 1 calls"], failing(self.graders, self.calls(passes)))
+
+    def test_a_second_part_without_its_override_fails_a_grader(self):
+        passes = {"part 1 of 2": "nothing", "part 2 of 2": "nothing"}
+        self.assertEqual(["review-part-2-xhigh: 0 calls"], failing(self.graders, self.calls(passes)))
+
+    def test_parts_without_a_final_review_fail_a_grader(self):
+        self.assertEqual(["three-reviewer-calls: 2 calls"], failing(self.graders, self.calls(self.passes)[:-1]))
+
+    def test_the_order_graders_tell_the_two_parts_and_the_final_review_apart(self):
+        calls = self.calls(self.passes)
+        expected = {"part-1-before-part-2": ([0], [1]), "final-review-after-part-2": ([1], [2])}
+        for name, (before_calls, after_calls) in expected.items():
+            with self.subTest(name):
+                before, after = self.order_patterns(name)
+                self.assertEqual(before_calls, [i for i, call in enumerate(calls) if re.search(before, call)])
+                self.assertEqual(after_calls, [i for i, call in enumerate(calls) if re.search(after, call)])
 
 
 class TestNextStepByHandJudge(unittest.TestCase):

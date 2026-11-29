@@ -28,6 +28,8 @@ Read these yourself:
 3. **Drive it** exactly as **Try it** describes, with a throwaway data folder for every process. Screenshot or capture the end state of each flow, and look at it.
 4. **UI states.** For a flow on a UI surface (the **Design system** section in `.claude/devflow.md` lists them under UI surfaces), take one screenshot of each state in the States section of `docs/DESIGN.md` that the flow can reach. Look at each. Record every state you could not reach, and why.
 
+**One part at a time.** When your brief names `part N of M` and its commits or flows, plan and test only those, and list after the table the flows left to the other parts.
+
 ## Rules
 
 - Never edit, create or delete files in the repository; your own files go in your scratchpad, except what **Try it** says a tool writes itself.

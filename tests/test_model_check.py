@@ -248,13 +248,32 @@ def make_parts_session(folder: Path) -> Path:
     return main
 
 
-def implementer_rows(output: str) -> list[list[str]]:
+def make_roles_session(folder: Path) -> Path:
+    main = folder / "roles.jsonl"
+    runs = (("q1", "locator", "claude-haiku-5", "low"), ("q2", "locator", "claude-sonnet-5-5", "medium"),
+            ("q3", "designer", "claude-opus-5-5", "medium"), ("q4", "implementer", "claude-sonnet-5-5", "medium"),
+            ("q5", "reviewer", "claude-opus-5-5", "high"), ("q6", "reviewer", "claude-opus-5-5", "xhigh"),
+            ("q7", "reviewer", "claude-opus-5-5", "high"))
+    _write_jsonl(main, [{"type": "user", "message": {"role": "user", "content": "go"}}]
+                 + [_call(tool_id, kind) for tool_id, kind, _model, _effort in runs])
+    subagents = folder / "roles" / "subagents"
+    for tool_id, kind, model, effort in runs:
+        _subagent(subagents, tool_id, {"agentType": f"devflow:{kind}", "toolUseId": tool_id, "finished": True},
+                  [_reply(f"r-{tool_id}", model, effort)])
+    return main
+
+
+def role_rows(output: str, role: str) -> list[list[str]]:
     found = []
     for line in output.splitlines():
         cells = [cell.strip() for cell in line.split("|")]
-        if len(cells) == 6 and cells[0] == "implementer":
+        if len(cells) == 6 and cells[0] == role:
             found.append(cells)
     return found
+
+
+def implementer_rows(output: str) -> list[list[str]]:
+    return role_rows(output, "implementer")
 
 
 class TestParts(unittest.TestCase):
@@ -310,7 +329,7 @@ class TestParts(unittest.TestCase):
         self.assertEqual(found[2][5], "ok")
 
     def test_bad_parts_are_refused(self):
-        for lines, option in ((("designer: Sonnet, medium; a part",), "--part"),
+        for lines, option in ((("planner: Opus, medium; a part",), "--part"),
                               (("implementer: Opus",), "--part")):
             with self.subTest(lines):
                 code, output = self.check(*lines, option=option)
@@ -321,8 +340,62 @@ class TestParts(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertTrue(output.startswith("model_check: "), output)
         self.assertIn("one or the other", output)
+        code, output = self.check("planner: Opus, medium")
+        self.assertIn("a part is a locator, designer, implementer, reviewer or tester line", output)
+
+    def test_parts_for_each_role_match_in_order(self):
+        session = make_roles_session(self.base / "sessions")
+        lines = ("locator: Haiku, low; a", "locator: Sonnet, medium; b", "reviewer: Opus, high; code",
+                 "reviewer: Opus, xhigh; docs")
+        extra = [item for line in lines for item in ("--part", line)]
+        code, output = run([str(session), "--agents", str(self.agents), *extra])
+        self.assertEqual(code, 0, output)
+        self.assertEqual([row[4] for row in role_rows(output, "locator")],
+                         ["haiku, low (part 1 of 2)", "sonnet, medium (part 2 of 2)"])
+        self.assertEqual([row[4] for row in role_rows(output, "reviewer")],
+                         ["opus, high (part 1 of 2)", "opus, xhigh (part 2 of 2)",
+                          "opus, high (pin, beyond the 2 parts)"])
+        for role in ("locator", "designer", "implementer", "reviewer"):
+            self.assertEqual({row[5] for row in role_rows(output, role)}, {"ok"}, role)
+        self.assertIn("mismatches: 0", output)
+
+    def test_a_part_below_its_floor_is_refused(self):
+        for line, reason in (("reviewer: Sonnet, high", "below its pin's model (opus)"),
+                             ("reviewer: Opus, medium", "below its pin's effort (high)")):
+            with self.subTest(line):
+                code, output = self.check(line)
+                self.assertEqual(code, 2)
+                self.assertIn(reason, output)
+        code, output = run([str(self.session), "--agents", str(self.agents), "--diagnosis",
+                            "--part", "designer: Sonnet, medium"])
+        self.assertEqual(code, 2)
+        self.assertIn("fix-bug's diagnosis may not move below opus, medium", output)
         code, output = self.check("designer: Sonnet, medium")
-        self.assertIn("a part is an implementer line", output)
+        self.assertNotEqual(code, 2, output)
+        board = ["--board", str(self.base), "--agents", str(self.agents), "--config", str(self.base / "none.json"),
+                 "--projects-root", str(self.base / "projects")]
+        code, output = run([*board, "--part", "reviewer: Sonnet, high"])
+        self.assertIn("not followed: 'reviewer: Sonnet, high': reviewer may not move below", output)
+        self.assertNotIn("reviewer part", output)
+        code, output = run([*board, "--diagnosis", "--part", "designer: Sonnet, medium"])
+        self.assertIn("not followed: 'designer: Sonnet, medium': fix-bug's diagnosis may not move below", output)
+        self.assertNotIn("designer part", output)
+
+    def test_a_part_takes_the_place_of_its_roles_model_line(self):
+        code, output = run([str(self.session), "--agents", str(self.agents),
+                            "--model", "reviewer: Opus, high", "--part", "reviewer: Opus, high"])
+        self.assertEqual(code, 2)
+        self.assertIn("one or the other", output)
+        code, output = run([str(self.session), "--agents", str(self.agents),
+                            "--model", "implementer: Opus, medium", "--part", "reviewer: Opus, high"])
+        self.assertNotEqual(code, 2, output)
+
+    def test_a_part_not_run_names_its_role(self):
+        code, output = self.check("reviewer: Opus, high; code", "reviewer: Opus, high; tests",
+                                  "reviewer: Opus, xhigh; docs")
+        not_read = next(line for line in output.splitlines() if line.startswith("not read: "))
+        self.assertIn("part 3 of 3 (opus, xhigh): no reviewer call", not_read)
+        self.assertNotIn("part 1 of 3", not_read)
 
 
 class TestFindsTheSession(unittest.TestCase):
@@ -464,6 +537,18 @@ class TestBoard(BoardFixture):
         table = board_table(self.board("--part", "implementer: Sonnet, medium; a", "--part", "implementer: Opus, medium; b")[1])
         self.assertEqual(table["implementer part 1 of 2"][1:5], ["sonnet", "medium", "part 1 of 2", "nothing"])
         self.assertEqual(table["implementer part 2 of 2"][4], 'model: "opus", effort: "medium"')
+
+    def test_parts_of_two_roles_get_their_own_rows(self):
+        code, output = self.board("--part", "reviewer: Opus, high; code", "--part", "locator: Sonnet, medium; a",
+                                  "--part", "reviewer: Opus, xhigh; docs")
+        table = board_table(output)
+        self.assertEqual(code, 0, output)
+        self.assertEqual(list(table)[len(model_check.BOARD_KEYS):],
+                         ["locator part 1 of 1", "reviewer part 1 of 2", "reviewer part 2 of 2"])
+        self.assertEqual(table["locator part 1 of 1"][1:5],
+                         ["sonnet", "medium", "part 1 of 1", 'model: "sonnet", effort: "medium"'])
+        self.assertEqual(table["reviewer part 1 of 2"][1:5], ["opus", "high", "part 1 of 2", "nothing"])
+        self.assertEqual(table["reviewer part 2 of 2"][4], 'model: "opus", effort: "xhigh"')
 
     def test_the_pass_rule(self):
         table = board_table(self.board()[1])

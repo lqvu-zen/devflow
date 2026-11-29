@@ -957,7 +957,7 @@ class TestSharedRules(unittest.TestCase):
 MODEL_RULES = (
     "**The model board.**",
     "**A step's Model line.**",
-    "**A design's parts.**",
+    "**Parts.**",
     "**If the `devflow:*` agent types aren't listed**",
     "**Check the models.**",
 )
@@ -979,7 +979,13 @@ OLD_ESCALATE_RULE = "except to escalate"
 DESIGNER_CALL = 'subagent_type: "devflow:designer"'
 DESIGNER = ROOT / "agents" / "designer.md"
 IMPLEMENTER = ROOT / "agents" / "implementer.md"
-PARTS_REPORT = "The final report lists each part with the model it ran on and its test result."
+PARTS_REPORT = "The final report lists each part with its role, the model it ran on and its result."
+PARTS_REFERENCE = ROOT / "references" / "parts.md"
+PART_ROLE_AGENTS = (
+    ROOT / "agents" / "locator.md",
+    ROOT / "agents" / "reviewer.md",
+    RELEASE_PLUGIN / "agents" / "tester.md",
+)
 
 
 def _paragraph(path: Path, lead_in: str) -> str:
@@ -1089,14 +1095,40 @@ class TestModelRules(unittest.TestCase):
         self.assertIn("implementer.escalate", _section(MANAGE_PROJECT, "## Adding a plan step"))
 
     def test_parts_keep_the_stop_rules_and_one_review(self):
-        paragraph = _paragraph(ADD_FEATURE, "**A design's parts.**")
-        self.assertIn("a part still red stops the step on its model", paragraph)
-        self.assertIn("One review follows the last part", paragraph)
+        reference = PARTS_REFERENCE.read_text(encoding="utf-8")
+        self.assertIn("a part still red stops the step on its model", reference)
+        self.assertIn("The stop rules count rounds per step, not per part.", reference)
+        self.assertIn("one final whole-diff review", reference)
 
     def test_the_final_report_lists_each_parts_model_and_test_result(self):
+        self.assertIn(PARTS_REPORT, PARTS_REFERENCE.read_text(encoding="utf-8"))
         for path in (ADD_FEATURE, FIX_BUG):
             with self.subTest(path.parent.name):
-                self.assertIn(PARTS_REPORT, _paragraph(path, "**A design's parts.**"))
+                self.assertIn("references/parts.md", _paragraph(path, "**Parts.**"))
+
+    def test_every_split_role_takes_a_part(self):
+        for path in PART_ROLE_AGENTS:
+            with self.subTest(path.name):
+                self.assertIn("part N of M", path.read_text(encoding="utf-8"))
+
+    def test_the_reference_names_every_role(self):
+        reference = PARTS_REFERENCE.read_text(encoding="utf-8")
+        for word in ("locator", "designer", "implementer", "reviewer", "tester", "--diagnosis"):
+            with self.subTest(word):
+                self.assertIn(word, reference)
+
+    def test_the_release_runs_parts_through_the_base(self):
+        self.assertIn("<base>/references/parts.md", _paragraph(RELEASE, "**Parts.**"))
+
+    def test_parts_count_review_rounds_per_step(self):
+        self.assertIn(
+            "The stop rules count rounds per step, not per part.",
+            PARTS_REFERENCE.read_text(encoding="utf-8"),
+        )
+        self.assertEqual(_first_section(ADD_FEATURE)[1], _first_section(FIX_BUG)[1])
+
+    def test_the_parts_line_is_in_the_plan_template(self):
+        self.assertIn("**Parts:**", (TEMPLATES / "plan.md").read_text(encoding="utf-8"))
 
     def test_the_designer_lists_parts_and_the_implementer_takes_one(self):
         for heading in ("## Feature mode: design", "## Bug mode: diagnose"):

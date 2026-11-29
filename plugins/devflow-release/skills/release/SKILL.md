@@ -101,6 +101,8 @@ The guard hook asks the maintainer before any `gh release` write; that is expect
 
 **The model board.** `python <base>/tools/model_check.py --board --extra-agents <plugin>/agents` prints each role's model and effort, where each comes from, and what to pass; on every agent call pass exactly what its `pass` column shows for that role (nothing where it shows nothing), and report each line it marks `floor` or `ignored`.
 
+**Parts.** A release step's `**Parts:**` lines for the tester or the reviewer split that call into several, each on its own model and effort: read `<base>/references/parts.md` and follow it, giving the board command one `--part "<line>"` per part, in order.
+
 ### A6. Test the candidate (hard gate)
 
 Spawn the tester, which hasn't seen this session:

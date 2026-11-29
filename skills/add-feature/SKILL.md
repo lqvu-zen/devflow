@@ -34,7 +34,7 @@ If `.claude/devflow.md` is missing, stop and tell the user to run `/devflow:setu
 
 **A step's Model line.** A plan step may carry `**Model:** <role>: <Model>, <effort>; <why>`, one role per line. Give each to the board command as `--model "<line>"`; for that step it goes over the board and **Escalate** for that role's rows. A line the command refuses (the locator, reviewer or planner below its pin, `fix-bug`'s diagnosis below Opus, medium) is not followed: say so in the report.
 
-**A design's parts.** When the approved design lists **Parts**, run step 4 once per part, in order: a fresh implementer call with that part's `model` and `effort`, over the board, **Escalate** and an implementer Model line, described `<task>, part N of M`, its brief naming `part N of M`, the part and the earlier parts' reports, then step 4's checks. The stop rules hold per part: a part still red stops the step on its model. One review follows the last part. The final report lists each part with the model it ran on and its test result. For the model check, give one `--part "<line>"` per part, in order, not an implementer `--model`.
+**Parts.** A plan step's `**Parts:**` lines and the approved design's **Parts** split a phase into several calls, each on its own model and effort: read `references/parts.md` (two folders up from this skill's base directory) and follow it. Give the board command and the model check one `--part "<line>"` per part, in order.
 
 **If the `devflow:*` agent types aren't listed**, fall back to `subagent_type: "general-purpose"` with the `model` and `effort` the board command prints for that role, and paste the plugin's `agents/<name>.md` (two folders up from this skill's base directory) at the top of the brief.
 
