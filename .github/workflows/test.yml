@@ -56,3 +56,35 @@ jobs:
 
       - name: A change to a documented area updates its doc or says why not
         run: uv run --no-project python tools/devflow_checks.py docs --base "$BASE" --head "$HEAD_SHA"
+
+  plugins:
+    name: plugins (claude plugin validate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DISABLE_AUTOUPDATER: "1"
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Claude Code
+        run: |
+          for attempt in 1 2 3; do
+            npm install -g @anthropic-ai/claude-code@2.1.329 && break
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep 20
+          done
+          claude --version
+
+      - name: Validate the marketplace and the base plugin
+        run: claude plugin validate .
+
+      - name: Validate devflow-ui
+        run: claude plugin validate ./plugins/devflow-ui
+
+      - name: Validate devflow-release
+        run: claude plugin validate ./plugins/devflow-release

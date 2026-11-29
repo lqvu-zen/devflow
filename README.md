@@ -121,7 +121,7 @@ Optional: put `.claude/ui-review.json` in the project to set the server URL, pag
 python -m unittest discover -s tests
 ```
 
-Run them on Python 3.14 or newer; CI runs them on 3.14 and 3.15 with deprecation warnings as errors.
+Run them on Python 3.14 or newer; CI runs them on 3.14 and 3.15 with deprecation warnings as errors. CI also runs `claude plugin validate` on the marketplace and the three plugins.
 
 `tests/test_guard.py` runs the RYOS guard's test cases against an RYOS-shaped config to show the generic guard behaves the same, and adds a Linux-style project and a minimal config. `tests/test_session_start.py` and `tests/test_checks.py` cover the other hook and the CI check; the CI-check tests use real throwaway git repositories.
 

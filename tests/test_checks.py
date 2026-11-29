@@ -521,6 +521,39 @@ class TestBranchWiring(unittest.TestCase):
         self.assertEqual(config.default_base, "origin/main")
 
 
+class TestPluginValidateWiring(unittest.TestCase):
+    def job(self):
+        text = (ROOT / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8").replace("\r", "")
+        found = re.search(r"^  plugins:\n(?:(?:    .*)?\n)+", text, re.MULTILINE)
+        self.assertIsNotNone(found, "test.yml has no plugins job")
+        return found.group(0)
+
+    def test_the_job_installs_node_and_a_pinned_claude_code(self):
+        job = self.job()
+        self.assertIn("uses: actions/setup-node@", job)
+        self.assertRegex(job, r"npm install -g @anthropic-ai/claude-code@\d+\.\d+\.\d+\b")
+
+    def test_the_install_is_retried(self):
+        job = self.job()
+        self.assertIn("for attempt in 1 2 3", job)
+        self.assertIn("claude --version", job)
+
+    def test_the_job_validates_every_plugin_the_marketplace_lists(self):
+        path = ROOT / ".claude-plugin" / "marketplace.json"
+        listed = json.loads(path.read_text(encoding="utf-8"))["plugins"]
+        sources = [plugin["source"] for plugin in listed]
+        sources = ["." if source == "./" else source for source in sources]
+        folders = [
+            "./" + manifest.parents[1].relative_to(ROOT).as_posix()
+            for manifest in ROOT.glob("plugins/*/.claude-plugin/plugin.json")
+        ]
+        self.assertEqual(sorted(sources), sorted(["."] + folders))
+        job = self.job()
+        for source in sources:
+            with self.subTest(source=source):
+                self.assertRegex(job, rf"(?m)^ +run: claude plugin validate {re.escape(source)}$")
+
+
 class TestPythonWiring(unittest.TestCase):
     def matrix_pythons(self):
         text = (ROOT / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8")
