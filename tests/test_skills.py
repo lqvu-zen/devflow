@@ -23,6 +23,7 @@ FIX_BUG = SKILLS / "fix-bug" / "SKILL.md"
 RELEASE_PLUGIN = ROOT / "plugins" / "devflow-release"
 RELEASE = RELEASE_PLUGIN / "skills" / "release" / "SKILL.md"
 MANAGE_PROJECT = SKILLS / "manage-project" / "SKILL.md"
+READERS = SKILLS / "manage-project" / "readers.md"
 REVIEW_LIMIT = "A reviewer's BLOCKERS"
 TEMPLATES = ROOT / "templates"
 SETUP = SKILLS / "setup" / "SKILL.md"
@@ -1588,7 +1589,54 @@ class TestPlanFormat(unittest.TestCase):
         self.assertIn("a test pins R<n>", section)
 
 
+class TestSessionReview(unittest.TestCase):
+    def test_the_review_readers_return_the_corrections_no_rule_covers(self):
+        returns = _section(READERS, "## The review")
+        for words in (
+            "as a group of its own headed **Corrections**",
+            "reverted its work",
+            "repeated an instruction already given",
+            "that none of those rules covers",
+            "a quote of at most 200 characters",
+            "never whether a rule is a good one or a correction was right",
+        ):
+            with self.subTest(words=words):
+                self.assertIn(words, returns)
+        section = _section(MANAGE_PROJECT, "## Process escapes: review recent sessions")
+        self.assertIn("Each agent returns what **The review** in `readers.md`", section)
+
+    def test_the_report_lists_the_corrections_under_their_own_heading(self):
+        section = _section(MANAGE_PROJECT, "## Process escapes: review recent sessions")
+        places = [
+            section.find(words)
+            for words in (
+                "then each correction under its own heading, **Corrections no rule covers**:",
+                "**a proposed § Harness escapes line:**",
+                "4. **Gate:",
+            )
+        ]
+        self.assertNotIn(-1, places)
+        self.assertEqual(places, sorted(places))
+
+
 class TestSessionDiagnosis(unittest.TestCase):
+    def test_each_dimension_has_its_reader_line(self):
+        section = _section(MANAGE_PROJECT, "## Diagnosing one session")
+        dimensions = [
+            "skills fired",
+            "plan adherence",
+            "cost and time",
+            "quality evidence",
+            "request conflicts",
+            "stumbles",
+        ]
+        named = re.search(r"from \*\*The diagnosis\*\* in `readers\.md`: ([a-z ,]+)\.", section)
+        self.assertIsNotNone(named)
+        self.assertEqual(named.group(1).split(", "), dimensions)
+        lines = _section(READERS, "## The diagnosis")
+        self.assertEqual(re.findall(r"^- \*\*([a-z ]+)\*\*:", lines, re.MULTILINE), dimensions)
+        self.assertNotIn("**The review**", section)
+
     def test_every_transcript_gets_its_readers_and_each_finding_names_the_file(self):
         section = _section(MANAGE_PROJECT, "## Diagnosing one session")
         for words in ("however short the transcript: never read it yourself", "`<session id>.jsonl:<n>`, never a bare `:<n>`", "No citation, no finding"):
