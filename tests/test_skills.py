@@ -2052,7 +2052,7 @@ IMPLEMENTER_REPORT_LEAD = "**The implementer's report.**"
 IMPLEMENTER_REPORT = (
     "**The implementer's report.** Send a failed check back by SendMessage, and the answer to **needs "
     "context**, asking the maintainer when you can't answer; **blocked** goes to the maintainer. Never resend a "
-    "brief unchanged. Its answer to a BLOCKER goes in the re-review's brief. Its unrelated red tests and "
+    "brief unchanged. Its answer to a BLOCKER goes in the re-review's brief. Its baseline red tests and "
     "problems left alone go in your report."
 )
 REVIEWER_ANSWERED_FINDING = (
@@ -2094,6 +2094,59 @@ class TestImplementerReport(unittest.TestCase):
 
     def test_the_re_review_checks_an_answered_finding(self):
         self.assertIn(REVIEWER_ANSWERED_FINDING, _section(REVIEWER, "## Re-review (diff mode)"))
+
+
+OLDER_TESTS_STAY = (
+    "A test older than the change stays as it was (no edit, deletion, skip or xfail, no assertion loosened or "
+    "removed) unless the plan names it."
+)
+EDIT_BOUNDS_CHECK = "- [ ] Edits stay inside **Edit bounds**."
+NOT_GREEN = (
+    "A run is not green when no test ran, every test was skipped, or it skips a test the baseline ran"
+)
+
+
+def _line_starting(text: str, prefix: str) -> str:
+    found = [line for line in text.splitlines() if line.startswith(prefix)]
+    return found[0] if len(found) == 1 else f"{len(found)} lines start with {prefix!r}"
+
+
+class TestExistingTestsStay(unittest.TestCase):
+    def test_the_rule_is_the_same_words_once_in_each_place(self):
+        places = (
+            (ADD_FEATURE, _line_starting(_subsection(ADD_FEATURE, "### 4."), EDIT_BOUNDS_CHECK)),
+            (FIX_BUG, _line_starting(_subsection(FIX_BUG, "### 4."), EDIT_BOUNDS_CHECK)),
+            (IMPLEMENTER, _section(IMPLEMENTER, "## How to work")),
+            (REVIEWER, _line_starting(_section(REVIEWER, "## What to check (diff mode)"), "5. **Tests**")),
+        )
+        for path, place in places:
+            with self.subTest(file=path.name, folder=path.parent.name):
+                self.assertEqual(path.read_text(encoding="utf-8").count(OLDER_TESTS_STAY), 1)
+                self.assertIn(OLDER_TESTS_STAY, place)
+
+    def test_the_implementer_report_has_the_baseline_and_skipped_counts(self):
+        report = _section(IMPLEMENTER, "## Report")
+        for phrase in ("**Baseline**", "skipped", NOT_GREEN):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, report)
+
+    def test_how_to_work_runs_the_baseline_first(self):
+        work = _section(IMPLEMENTER, "## How to work")
+        for phrase in ("**Run the baseline first.**", "never unrelated"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, work)
+
+    def test_the_stop_rule_keeps_its_cap_and_counts_no_round_for_the_baseline(self):
+        stop = _section(IMPLEMENTER, "## Stop rule")
+        for phrase in ("the baseline counts no round", "loosen or skip a test", "Don't try a third round"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, stop)
+
+    def test_the_reviewer_quotes_the_plan_line_for_each_accepted_change(self):
+        item = _line_starting(_section(REVIEWER, "## What to check (diff mode)"), "5. **Tests**")
+        for phrase in ("quote under OK the plan line that names it", "a **Files** line alone names none"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, item)
 
 
 QUESTION_THE_DESIGN = (

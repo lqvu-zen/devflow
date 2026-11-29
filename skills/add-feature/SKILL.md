@@ -44,7 +44,7 @@ If `.claude/devflow.md` is missing, stop and tell the user to run `/devflow:setu
 
 The map lists each behaviour, **every surface** it appears on, and the test that guards it (or **untested**).
 
-Step 2's locator returns the area's rows verbatim, with their IDs; the design lists **every surface** the change touches; the implementer updates the entries and checks each surface; the reviewer blocks on an unchecked surface or a missing entry; the map goes in the change's commit.
+The locator returns the area's rows verbatim, with their IDs; the design lists **every surface** the change touches; the implementer updates the entries; the map goes in the change's commit.
 
 With no map yet, say so in the report and suggest `/devflow:setup`; don't block on it.
 
@@ -78,7 +78,7 @@ A change touches a UI surface when it edits one that **Design system** lists und
 
 Restate the request in one sentence: what should the user be able to do after this ships that they can't do now? If a real ambiguity blocks the design, ask **one** focused question before anything else.
 
-For an **improvement**, also pin down what's wrong with the current behaviour and what "good" looks like as an observable outcome. A crash or wrong output the user can reproduce is a bug: use `fix-bug`.
+For an **improvement**, also pin down what's wrong with the current behaviour and what "good" looks like as an observable outcome. A reproducible crash or wrong output is a bug: use `fix-bug`.
 
 ### 2. Locate the code
 
@@ -88,7 +88,7 @@ Agent({ description: "Locate code for <feature>", subagent_type: "devflow:locato
 
 The brief gives the feature in one line plus the **Where things live** table, and asks the agent to find the files and functions the change will touch, quote the relevant code **excerpts verbatim** with `file:line`, return the map rows, and report whether some or all of the capability **already exists**. End the brief with: *"Do not propose a design or edit anything; only locate and quote the relevant code."*
 
-For a trivial change, skip the subagent and run one targeted Grep yourself.
+For a trivial change, run one targeted Grep yourself instead.
 
 ### 3. Design with a fresh Opus agent
 
@@ -112,12 +112,12 @@ When the agent returns, **verify before moving on**. Run `python <plugin>/tools/
 
 - [ ] Changes match the approved plan; nothing extra crept in.
 - [ ] Every rule in **Architecture rules** holds in the changed code.
-- [ ] Edits stay inside **Edit bounds**.
+- [ ] Edits stay inside **Edit bounds**. A test older than the change stays as it was (no edit, deletion, skip or xfail, no assertion loosened or removed) unless the plan names it.
 - [ ] `docs/BEHAVIOUR.md` has the new or updated entries, with their tests.
 - [ ] For a UI change, a screenshot exists for each state to capture, or the report says why not.
 - [ ] The version is untouched.
 
-**The implementer's report.** Send a failed check back by SendMessage, and the answer to **needs context**, asking the maintainer when you can't answer; **blocked** goes to the maintainer. Never resend a brief unchanged. Its answer to a BLOCKER goes in the re-review's brief. Its unrelated red tests and problems left alone go in your report.
+**The implementer's report.** Send a failed check back by SendMessage, and the answer to **needs context**, asking the maintainer when you can't answer; **blocked** goes to the maintainer. Never resend a brief unchanged. Its answer to a BLOCKER goes in the re-review's brief. Its baseline red tests and problems left alone go in your report.
 
 ### 5. Review with a fresh Opus agent
 

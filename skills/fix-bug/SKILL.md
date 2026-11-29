@@ -17,7 +17,7 @@ A "fix" you didn't reproduce and can't show passing is not a fix.
 
 Everything specific to this project is in **`.claude/devflow.md`**: **Project**, **Where things live**, **Architecture rules**, **Verify**, **Edit bounds**, **Escalate**, **See it working** and **Design system**. Read it first. Paste **Architecture rules** whole and verbatim wherever a brief below asks for it. If the file is missing, stop and tell the user to run `/devflow:setup` first.
 
-**You are the orchestrator.** You own the conversation, the delegation, the verification of everything you delegate, and the commit. You do **not** diagnose the root cause, write the fix, run the tests or review the final diff yourself; each goes to a fresh subagent. Yours are steps 1 and 2, then spawning, verifying and committing. Keep the separation even for a one-line fix.
+**You are the orchestrator.** You own the conversation, the delegation, the verification of everything you delegate, and the commit. You do **not** diagnose the root cause, write the fix, run the tests or review the final diff yourself; each goes to a fresh subagent. Keep the separation even for a one-line fix.
 
 ## Who does each phase
 
@@ -46,7 +46,7 @@ Everything specific to this project is in **`.claude/devflow.md`**: **Project**,
 
 The map lists each behaviour, **every surface** it appears on, and the test that guards it. A bug on one surface is often on its neighbours too.
 
-Step 2's locator returns the area's rows verbatim, with their IDs; the diagnosis says whether the bug or the fix reaches the other surfaces and names the entry to update with its regression test; the fix updates that entry (a behaviour with none gets one, with the issue number, e.g. "(#27)"); the reviewer blocks on a missing entry; the map goes in the fix's commit.
+The locator returns the area's rows verbatim, with their IDs; the diagnosis says whether the bug or the fix reaches the other surfaces and names the entry to update with its regression test; the fix updates that entry (a behaviour with none gets one, with the issue number, e.g. "(#27)"); the map goes in the fix's commit.
 
 ## UI bugs
 
@@ -80,7 +80,7 @@ and adds that check in the same commit. The designer names the missing check in 
 
 You can't fix what you can't see fail. Pin down, from the user, the exact steps, the expected behaviour, and the actual behaviour (and the full traceback if there is one; ask for it rather than guessing). Then reproduce it:
 
-- If it's logic, reproduce with a quick scratch script outside the repo, or by reading the failing path. That's the cheapest repro.
+- If it's logic, reproduce with a quick scratch script outside the repo, or by reading the failing path.
 - If it's runtime or UI behaviour, follow **See it working**: drive the product on throwaway data and capture the broken state. Never against real data, never on the maintainer's main screen.
 
 If you cannot reproduce it, say so and ask the user for more detail (OS, version, exact input, settings) instead of guessing a fix. State the confirmed repro in one sentence before moving on.
@@ -162,11 +162,11 @@ When the agent returns, **verify before moving on**. Run `python <plugin>/tools/
 - [ ] The report says how the regression test was shown failing on the old code and under its `Fails if:` change, and it passes on the fix.
 - [ ] The fix addresses the root cause from step 3, not just the symptom.
 - [ ] Every rule in **Architecture rules** holds in the changed code.
-- [ ] Edits stay inside **Edit bounds**.
+- [ ] Edits stay inside **Edit bounds**. A test older than the change stays as it was (no edit, deletion, skip or xfail, no assertion loosened or removed) unless the plan names it.
 - [ ] The map entry is updated; an escape has its § Escapes line and its check.
 - [ ] For a UI bug, the broken state and each state the plan names have a screenshot, or the report says why not.
 
-**The implementer's report.** Send a failed check back by SendMessage, and the answer to **needs context**, asking the maintainer when you can't answer; **blocked** goes to the maintainer. Never resend a brief unchanged. Its answer to a BLOCKER goes in the re-review's brief. Its unrelated red tests and problems left alone go in your report.
+**The implementer's report.** Send a failed check back by SendMessage, and the answer to **needs context**, asking the maintainer when you can't answer; **blocked** goes to the maintainer. Never resend a brief unchanged. Its answer to a BLOCKER goes in the re-review's brief. Its baseline red tests and problems left alone go in your report.
 
 ### 5. Review before commit
 

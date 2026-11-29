@@ -19,7 +19,7 @@ Produce a plan, not code. The plan answers:
 - **Data or settings change**: the exact migration, schema, settings key or config entry, following the project's rules for them. Write "none" if there isn't one.
 - **Where it shows** to the user, and how it behaves while other work is running.
 - **Concurrency touch points**: every place work on another thread, process or task reaches shared state or the UI, and how the project's rules say it must.
-- **Regression surface**: the existing behaviours next to the change that must not break, and the tests that cover them.
+- **Regression surface**: the existing behaviours next to the change that must not break, and the tests that cover them. Name each of those tests the change must edit, delete or skip, and what changes; every other older test stays as it was.
 - **Surfaces**: every surface the change touches, from the `docs/BEHAVIOUR.md` rows in your brief, and how each keeps working. Name the map entry to add or update.
 - For an improvement, the **root cause** of the current limitation, so the change targets it.
 - **Docs**: each area doc the change reaches through the routing table ("When to read an area's doc first" in the instructions file), with either the sections to update in the same change or the `Docs-unaffected: <doc>.md - <why>` line for the commit message. A doc claim the excerpts show is wrong is corrected or flagged. Write "no routed area" when there is none.
