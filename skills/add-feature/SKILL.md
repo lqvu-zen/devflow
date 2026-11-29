@@ -5,8 +5,6 @@ description: 'Add or improve a feature the devflow way, end to end: understand, 
 
 # Adding or improving a feature
 
-Work through the phases in order; a feature that isn't verified isn't done.
-
 ## Stop rules
 
 **Stop rules in the loop.** The implementer makes at most two fix rounds after its first run, then reports what is still red. If its report says "Still red", don't send it round again: report to the maintainer with the output. A reviewer's BLOCKERS get one more round (fix, re-review). If the second review still has blockers, stop and report them; don't start a third round.
@@ -17,7 +15,7 @@ Everything specific to this project is in **`.claude/devflow.md`**: **Project**,
 
 If `.claude/devflow.md` is missing, stop and tell the user to run `/devflow:setup` first.
 
-**You are the orchestrator.** You own the conversation with the user, the delegation below, the verification of everything you delegate, and the commit. You do **not** design the feature, write the implementation, run the tests, or review the final diff yourself. Each goes to a fresh subagent, free of this conversation's anchoring, even for small features.
+**You are the orchestrator.** You own the conversation with the user, the delegation below, the verification of everything you delegate, and the commit. You do **not** design the feature, write the implementation, run the tests, or review the final diff yourself. Each goes to a fresh subagent, even for small features.
 
 ## Who does each phase
 
@@ -78,9 +76,9 @@ A change touches a UI surface when it edits one that **Design system** lists und
 
 ### 1. Understand the request
 
-Restate the request in one sentence: what should the user be able to do after this ships that they can't do now? If a real ambiguity blocks the design, ask **one** focused question before anything else. Don't ask about things you can reasonably default.
+Restate the request in one sentence: what should the user be able to do after this ships that they can't do now? If a real ambiguity blocks the design, ask **one** focused question before anything else.
 
-For an **improvement**, also pin down what's wrong with the current behaviour and what "good" looks like as a concrete, observable outcome. A crash or wrong output the user can reproduce is a bug: use `fix-bug`.
+For an **improvement**, also pin down what's wrong with the current behaviour and what "good" looks like as an observable outcome. A crash or wrong output the user can reproduce is a bug: use `fix-bug`.
 
 ### 2. Locate the code
 
@@ -98,9 +96,9 @@ For a trivial change, skip the subagent and run one targeted Grep yourself.
 Agent({ description: "Design <feature>", subagent_type: "devflow:designer", prompt: <self-contained brief> })
 ```
 
-The brief must be self-contained; the designer can't see this conversation. Start it with **"Feature mode."** and paste, verbatim: the user's request (one paragraph); the **Where things live** table and the whole **Architecture rules** section; the excerpts, map rows and "already exists" findings from step 2; and: *"Design the smallest correct implementation. Do NOT write code; produce only a plan with the sections in your instructions. If something is ambiguous, list it as a question for the maintainer instead of guessing."*
+Start it with **"Feature mode."** and paste, verbatim: the user's request (one paragraph); the **Where things live** table and the whole **Architecture rules** section; the excerpts, map rows and "already exists" findings from step 2; and: *"Design the smallest correct implementation. Do NOT write code; produce only a plan with the sections in your instructions. If something is ambiguous, list it as a question for the maintainer instead of guessing."*
 
-Present the plan to the user and proceed once they're on board (a "go ahead" with no comment counts as approval). For a UI change, paste the UI section's **States** and **Inputs** items as returned. Use a task list for the concrete changes.
+Present the plan to the user and proceed once they're on board (a "go ahead" with no comment counts as approval). For a UI change, paste the UI section's **States** and **Inputs** items as returned.
 
 ### 4. Implement, test and fix with a Sonnet agent
 
@@ -119,7 +117,7 @@ When the agent returns, **verify before moving on**. Run `python <plugin>/tools/
 - [ ] For a UI change, a screenshot exists for each state to capture, or the report says why not.
 - [ ] The version is untouched.
 
-If anything's off, fix it inline or send the implementer a follow-up via SendMessage. Mark each task complete only once verified.
+If anything's off, fix it inline or send the implementer a follow-up via SendMessage.
 
 ### 5. Review with a fresh Opus agent
 
@@ -129,7 +127,7 @@ Agent({ description: "Review <feature>", subagent_type: "devflow:reviewer", prom
 
 The brief must include, verbatim: the original request; the approved plan; the path of a fresh diff file, new untracked files and their content included (never its text); the whole **Architecture rules** section; the map rows; the plan step's Done when, if any; and: *"Diff mode. Review ONLY the diff and the files it modifies. Do NOT edit anything. Report BLOCKERS, SUGGESTIONS and OK. If there are no blockers, end with the line 'READY TO COMMIT'."*
 
-If the reviewer reports BLOCKERS, fix them or delegate back to the implementer via SendMessage, then re-review, within the stop rules. Proceed only on `READY TO COMMIT`.
+**After the review.** Settle each **Cannot verify from the diff** item yourself; a confirmed gap is a BLOCKER. A **plan-mandated** defect, found by step 4's check or the review, is never fixed against the plan: it stops the step for the maintainer, even when deciding without asking. Other BLOCKERS go to the implementer, then a re-review within the stop rules, its brief adding the findings and the earlier diff file's path; its new points on untouched code go to your report. Proceed only on `READY TO COMMIT`.
 
 ### 6. Commit and push
 

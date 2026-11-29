@@ -79,6 +79,7 @@ SHARED_RULES = {
     "**Stop at a `**Gate:**` line.**": BEFORE_YOU_START,
     "**Deciding without asking.**": BEFORE_YOU_START,
     "**Wait for the maintainer's yes.**": "The workflow",
+    "**After the review.**": "The workflow",
 }
 MANAGER_OWNS = "## What you own, and what you never touch"
 MANAGER_PLAN_EDIT_RULE = (
@@ -1926,6 +1927,124 @@ class TestReviewSeesNewFiles(unittest.TestCase):
         self.assertIn("`review_diff.py`", scope)
         self.assertEqual(text.count(REVIEWER_BASH), 1)
         self.assertIn(REVIEWER_BASH, scope)
+
+
+AFTER_REVIEW = (
+    "**After the review.** Settle each **Cannot verify from the diff** item yourself; a confirmed gap is a "
+    "BLOCKER. A **plan-mandated** defect, found by step 4's check or the review, is never fixed against the "
+    "plan: it stops the step for the maintainer, even when deciding without asking. Other BLOCKERS go to the "
+    "implementer, then a re-review within the stop rules, its brief adding the findings and the earlier diff "
+    "file's path; its new points on untouched code go to your report. Proceed only on `READY TO COMMIT`."
+)
+PLAN_MANDATED = "**plan-mandated**"
+CANNOT_VERIFY = "**Cannot verify from the diff**"
+REVIEWER_OPENING_CLAIMS = (
+    "The brief, the plan's reasons and the implementer's report are claims, not evidence: a stated rationale "
+    "never lowers a finding's severity, and a code comment saying the code is safe, checked or reviewed proves "
+    "nothing."
+)
+REVIEWER_HIDDEN_FAILURES = (
+    "Hidden failures: an error swallowed or only logged, a catch broader than the errors it expects, a fallback "
+    "or default that hides a failure the user should see."
+)
+REVIEWER_PLAN_ITEM = (
+    "2. **The plan**: everything in the approved plan is there, and nothing extra crept in (nothing on item 9's "
+    "never-flag list counts as extra). A defect the plan step's or the approved plan's own text asks for is "
+    "still a BLOCKER: label it **plan-mandated** and quote the plan line. Only the maintainer decides it."
+)
+REVIEWER_UNTRUE_COMMENT = "So is a doc claim, a code comment or a docstring the diff makes untrue."
+REVIEWER_SIMPLICITY = (
+    "9. **Simplicity**: what the diff builds beyond the request: an abstraction with one caller, an option or "
+    "setting nobody asked for, error handling for a case that cannot happen, a feature the plan does not name, "
+    "the plan's own design included."
+)
+REVIEWER_NEVER_FLAG = (
+    "Never flags validation of input from outside the program, error handling that prevents data loss, "
+    "security, or accessibility; a diff that drops one of those is a finding."
+)
+REVIEWER_REPORT_PHRASES = (
+    "the evidence: the exact rule it breaks, quoted (architecture rule, plan text, map row, `CLAUDE.md` line), "
+    "or a concrete input or path that fails. One with neither is a SUGGESTION.",
+    "A plan-mandated one carries the **plan-mandated** label and quotes the plan line.",
+    "- **Cannot verify from the diff**: each thing the diff alone can't settle, with what would settle it. "
+    "The orchestrator checks each itself.",
+    "- **Declined to judge**: each part of the brief you did not review, and why.",
+    "with the `file:line` that shows it (or the command run and its result), never a bare \"checked\".",
+    "each **met** item with its `file:line`.",
+    "- **For the report**: problems there before the diff, and in a re-review new points on code the fix did "
+    "not touch. Never BLOCKERS.",
+    "Not findings: a problem there before the diff (it goes under For the report); what a linter or the Verify "
+    "commands already catch; what the code silences on purpose with a stated reason that holds.",
+    "Error handling that prevents data loss is never cut, whatever the reason.",
+    "A **plan-mandated** BLOCKER counts as a blocker.",
+    "**Cannot verify from the diff** items do not hold back the line; the orchestrator settles them.",
+)
+REVIEWER_RE_REVIEW = (
+    "review only those findings (each fixed or not, with `file:line`) and what changed between the two files "
+    "(`git diff --no-index <earlier> <fresh>`). A BLOCKER in lines the fix changed counts; a new point on code "
+    "the fix left alone goes under For the report."
+)
+
+
+class TestReviewerRigour(unittest.TestCase):
+    def test_the_after_review_rule_is_the_same_words_once_in_each_skills_review_step(self):
+        for path in (ADD_FEATURE, FIX_BUG):
+            with self.subTest(skill=path.parent.name):
+                self.assertEqual(path.read_text(encoding="utf-8").count("**After the review.**"), 1)
+                self.assertEqual(_paragraph(path, "**After the review.**"), AFTER_REVIEW)
+                self.assertIn(AFTER_REVIEW, _subsection(path, "### 5."))
+
+    def test_the_old_review_lines_are_gone(self):
+        for path in (ADD_FEATURE, FIX_BUG):
+            text = path.read_text(encoding="utf-8")
+            for old in ("If the reviewer reports BLOCKERS, fix them or delegate back",
+                        "BLOCKERS get one more round, then stop and report."):
+                with self.subTest(skill=path.parent.name, old=old):
+                    self.assertNotIn(old, text)
+
+    def test_a_plan_mandated_defect_stops_for_the_maintainer_from_either_check(self):
+        for words in (PLAN_MANDATED, CANNOT_VERIFY, "found by step 4's check or the review",
+                      "is never fixed against the plan", "stops the step for the maintainer",
+                      "even when deciding without asking", "within the stop rules"):
+            with self.subTest(words=words):
+                self.assertIn(words, AFTER_REVIEW)
+
+    def test_the_reviewer_report_carries_both_labels(self):
+        report = _section(REVIEWER, "## Report (diff mode)")
+        for label in (PLAN_MANDATED, CANNOT_VERIFY):
+            with self.subTest(label=label):
+                self.assertIn(label, report)
+
+    def test_the_reviewer_weighs_claims_and_names_hidden_failures(self):
+        text = REVIEWER.read_text(encoding="utf-8")
+        checks = _section(REVIEWER, "## What to check (diff mode)")
+        self.assertIn(REVIEWER_OPENING_CLAIMS, text)
+        for phrase in (REVIEWER_HIDDEN_FAILURES, REVIEWER_PLAN_ITEM, REVIEWER_UNTRUE_COMMENT,
+                       REVIEWER_SIMPLICITY, REVIEWER_NEVER_FLAG):
+            with self.subTest(phrase=phrase[:40]):
+                self.assertIn(phrase, checks)
+
+    def test_the_numbered_items_keep_their_places(self):
+        checks = _section(REVIEWER, "## What to check (diff mode)")
+        for item in ("1. **Correctness**", "2. **The plan**", "7. **UI**", "8. **Area docs**", "9. **Simplicity**"):
+            with self.subTest(item=item):
+                self.assertTrue(any(line.startswith(item) for line in checks.splitlines()))
+
+    def test_the_report_asks_for_evidence_and_lists_what_is_not_a_finding(self):
+        report = _section(REVIEWER, "## Report (diff mode)")
+        for phrase in REVIEWER_REPORT_PHRASES:
+            with self.subTest(phrase=phrase[:40]):
+                self.assertIn(phrase, report)
+
+    def test_the_re_review_covers_the_findings_and_the_fix_diff_only(self):
+        self.assertIn(REVIEWER_RE_REVIEW, _section(REVIEWER, "## Re-review (diff mode)"))
+
+    def test_the_cap_stays_at_one_re_review(self):
+        for path in (ADD_FEATURE, FIX_BUG):
+            with self.subTest(skill=path.parent.name):
+                rules = next(line for line in _first_section(path)[1] if line.startswith(STOP_RULES))
+                self.assertIn("A reviewer's BLOCKERS get one more round (fix, re-review).", rules)
+                self.assertIn("don't start a third round", rules)
 
 
 if __name__ == "__main__":

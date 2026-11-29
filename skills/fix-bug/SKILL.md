@@ -17,7 +17,7 @@ Work through the phases in order. A "fix" you didn't reproduce and can't show pa
 
 Everything specific to this project is in **`.claude/devflow.md`**: **Project**, **Where things live**, **Architecture rules**, **Verify**, **Edit bounds**, **Escalate**, **See it working** and **Design system**. Read it first. Paste **Architecture rules** whole and verbatim wherever a brief below asks for it. If the file is missing, stop and tell the user to run `/devflow:setup` first.
 
-**You are the orchestrator.** You own the conversation, the delegation, the verification of everything you delegate, and the commit. You do **not** diagnose the root cause, write the fix, run the tests or review the final diff yourself; each goes to a fresh subagent, because an independent agent has no anchoring from this conversation. Your own job is steps 1 and 2 (reproduce, gather context), then spawning, verifying and committing. Keep the separation even for a one-line fix.
+**You are the orchestrator.** You own the conversation, the delegation, the verification of everything you delegate, and the commit. You do **not** diagnose the root cause, write the fix, run the tests or review the final diff yourself; each goes to a fresh subagent. Your own job is steps 1 and 2 (reproduce, gather context), then spawning, verifying and committing. Keep the separation even for a one-line fix.
 
 ## Who does each phase
 
@@ -68,7 +68,7 @@ and adds that check in the same commit. The designer names the missing check in 
 
 ## Before you start, and where you stop
 
-**Claim your step**, **check CI on HEAD first**, **commit status and plan edits, never revert them**, **stop at a `**Gate:**` line**, **keep to the step's Files line** and **edit the plan one row at a time** work exactly as in `add-feature` (in this plugin, `skills/add-feature/SKILL.md`, "Before you start, and where you stop"). Read that section and follow it. In short: claim the plan row before any work and, where the plan is committed, push that alone; a red CI on HEAD comes first; a step with a Files line edits and commits only those files and asks before touching another (the behaviour map, the area docs, and the plan's own Status row are always allowed); a design-stop Gate saves the design, which is built once the Gate is cleared; a session that stops without finishing edits its row to end with "see Tried" and adds or extends the step's `**Tried:**` line.
+**Claim your step**, **check CI on HEAD first**, **commit status and plan edits, never revert them**, **stop at a `**Gate:**` line**, **keep to the step's Files line** and **edit the plan one row at a time** work exactly as in `add-feature` (in this plugin, `skills/add-feature/SKILL.md`, "Before you start, and where you stop"). Read that section and follow it. In short: a step with a Files line edits and commits only those files (the behaviour map, the area docs, and the plan's own Status row are always allowed).
 
 **Edit the plan one row at a time.** Change only your step's Status row and its `**Tried:**` line, in place, with the Edit tool. Never rewrite a plan file with Write, a script, `sed` or a regex. Where the plan is gitignored (`git check-ignore -q <plan>` succeeds), save the edit and don't commit or push it; where it is committed, commit and push it as before.
 
@@ -147,7 +147,7 @@ Agent({ description: "Diagnose <bug>", subagent_type: "devflow:designer", <the d
 
 Start the brief with **"Bug mode."** and paste, verbatim: the confirmed repro and expected/actual behaviour; any traceback; the **Where things live** table and the whole **Architecture rules** section; the excerpts and map rows from step 2; whether the bug escaped a release (and which); and: *"Find the ROOT CAUSE, not the symptom. Write a test that FAILS on the current code and will PASS once fixed. Do NOT write the fix. Produce the sections in your instructions, and if this is an escape, name the check that should have caught it, and the doc correction if a wrong or missing doc contributed."*
 
-Present the diagnosis and fix plan to the user; proceed once they're on board. Use a task list for the concrete changes.
+Present the diagnosis and fix plan to the user; proceed once they're on board.
 
 ### 4. Fix and verify
 
@@ -174,7 +174,7 @@ Agent({ description: "Review fix for <bug>", subagent_type: "devflow:reviewer", 
 
 The brief includes, verbatim: the bug and repro; the root cause and plan; the path of a fresh diff file, new untracked files and their content included (never its text); the whole **Architecture rules** section; the map rows; and: *"Diff mode. Review ONLY the diff and the files it modifies. Confirm the change fixes the stated root cause, that the regression test genuinely covers the bug, and that no architecture rule is broken or new regression introduced. Do NOT edit anything. Report BLOCKERS, SUGGESTIONS and OK. If there are no blockers, end with 'READY TO COMMIT'."*
 
-BLOCKERS get one more round, then stop and report.
+**After the review.** Settle each **Cannot verify from the diff** item yourself; a confirmed gap is a BLOCKER. A **plan-mandated** defect, found by step 4's check or the review, is never fixed against the plan: it stops the step for the maintainer, even when deciding without asking. Other BLOCKERS go to the implementer, then a re-review within the stop rules, its brief adding the findings and the earlier diff file's path; its new points on untouched code go to your report. Proceed only on `READY TO COMMIT`.
 
 ### 6. Commit and push
 
