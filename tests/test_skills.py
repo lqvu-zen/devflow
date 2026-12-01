@@ -18,6 +18,7 @@ MARGIN = 1_000
 CEILING = CUT - MARGIN
 ADD_FEATURE_ROOM = 500
 MANAGE_PROJECT_ROOM = 300
+CLAUDE_MD_LIMIT = 14_000
 STOP_RULES = "**Stop rules in the loop.**"
 ADD_FEATURE = SKILLS / "add-feature" / "SKILL.md"
 FIX_BUG = SKILLS / "fix-bug" / "SKILL.md"
@@ -1800,6 +1801,13 @@ class TestKnowledgeDocsRules(unittest.TestCase):
                      TEMPLATES / "architecture" / "README.md"):
             with self.subTest(path=path.name):
                 self.assertIn(ROUTING_NAME, path.read_text(encoding="utf-8"))
+
+
+class TestClaudeMdSize(unittest.TestCase):
+    def test_claude_md_is_within_its_limit(self):
+        size = len((ROOT / "CLAUDE.md").read_bytes())
+        self.assertLessEqual(size, CLAUDE_MD_LIMIT,
+                             f"CLAUDE.md is {size} bytes, limit {CLAUDE_MD_LIMIT}: move detail to an area doc")
 
 
 RUN_EVALS = ROOT / PROJECT_SKILLS / "run-evals" / "SKILL.md"

@@ -41,6 +41,7 @@ Adding a board role or phase:
 - **The Bash tool gets no plugin option variables.** Hooks receive `CLAUDE_PLUGIN_OPTION_*`, but a `model_check` run from a skill does not, so it reads `pluginConfigs` in the user `settings.json`; where the variable is set, it wins over the file. A read failure gives a note on the `none set` label and no defaults, never an error.
 - **A board entry blocks the user's default even when it cannot be parsed.** The key falls to its pin, and the board entry is named `ignored`.
 - **Tests must not read the real user settings.** The test modules that reach this code point `CLAUDE_CONFIG_DIR` at an empty folder and remove the option variables for the whole module.
+- **Check mode reads the board from where it is run.** [`config_path`](../../tools/model_check.py) takes `--config`, else `.claude/devflow.json` in SOURCE when SOURCE is a folder holding one, else the current folder's; a `.jsonl` or an eval workspace is judged against the board of the folder it is run from, so run it from the project or pass `--config`. The report names the board it read before anything else.
 
 ## Flagged / unverified
 

@@ -31,7 +31,7 @@ Adding a check:
 3. Add a step to `templates/ci-devflow.yml` and `.github/workflows/test.yml`, and to the job's name in both.
 4. In `skills/setup/SKILL.md`, extend the CI condition in §4 when the new check can be the only reason to copy the tool.
 5. Test it in `tests/test_checks.py` on real throwaway repositories (the `GitRepo` helper), and add a wiring test that both CI files run it and both configs set it, as `TestAttributionWiring` and `TestDocsWiring` do.
-6. Add its row to the CK rows of `docs/BEHAVIOUR.md`, and name it in `CLAUDE.md` (Commands and Architecture) and in the profile's **Where things live** row for the CI check.
+6. Add its row to the CK rows of `docs/BEHAVIOUR.md`, add its name to the `devflow_checks.py` line of `CLAUDE.md`'s Commands, and name it in the profile's **Where things live** row for the CI check.
 
 ## Gotchas
 

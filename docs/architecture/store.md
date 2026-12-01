@@ -36,4 +36,4 @@ Adding a hook:
 
 ## Flagged / unverified
 
-- No skill writes a store, a pointer or the `devflow-store.json` manifest yet; [`home`](../../hooks/devflow_store.py) (the `DEVFLOW_HOME` default) is read only by its tests. The layout above is what the readers expect, not what a writer has been checked to produce.
+- No skill writes a store, a pointer or the `devflow-store.json` manifest yet; [`home`](../../hooks/devflow_store.py) (`DEVFLOW_HOME`, else `~/.devflow`) is read only by its tests, and the manifest's fields (`root_commit`, `origin`) are only what the test fixtures write. The layout above is what the readers expect, not what a writer has been checked to produce.
