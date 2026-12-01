@@ -50,11 +50,7 @@ With no map yet, say so in the report and suggest `/devflow:setup`; don't block 
 
 ## UI changes
 
-A change touches a UI surface when it edits one that **Design system** lists under UI surfaces. Without a **Design system** section, or when the change touches no UI surface, none of this applies and the phases run exactly as written. When it applies, each brief below also carries:
-
-- **Designer (step 3):** the whole **Design system** section and the whole design-system file, verbatim, and the path of the core checklist (`references/ui/core.md`, two folders up from this skill's base directory; pass it as an absolute path), and: *"UI change. Add the UI section from your instructions: tokens, every state, every size and layout, every input, worst-case data, intake, motion, accessibility, and the states to capture."* When the change adds new UI rather than editing existing UI, also pass the absolute paths of `build.md` and `motion.md` (same folder as `core.md`) and add: *"New UI. Read build.md and motion.md and follow them."*
-- **Implementer (step 4):** the plan's UI section, the **Design system** section and the design-system file, verbatim, and: *"Use the design system's tokens; no hard-coded colour, size, spacing, radius or duration that a token covers. Handle every state the UI section lists. Follow See it working to take a screenshot of each state under 'states to capture', and report any you could not reach, with the reason. Keep screenshots in your scratchpad, never in the repo."* When the change adds new UI, also pass the absolute path of `build.md` (same folder as `core.md`) and add: *"New UI. Before you report, check the finished UI against build.md §5."*
-- **Reviewer (step 5):** the plan's UI section, the **Design system** section, the design-system file, and the path of the core checklist (`references/ui/core.md`, two folders up from this skill's base directory; pass it as an absolute path), and: *"UI change. Check the diff against the design system and the core checklist as your instructions say."* Also pass the absolute path of `motion.md` (same folder as `core.md`) and add: *"When the diff moves something, apply motion.md §5 as your instructions say."*
+When a change edits a UI surface that **Design system** lists under UI surfaces, read `ui-changes.md` (in this skill's base directory) before step 3 and follow it: it says what the briefs, step 4's check and the report add.
 
 ## Before you start, and where you stop
 
@@ -62,7 +58,7 @@ A change touches a UI surface when it edits one that **Design system** lists und
 
 **Edit the plan one row at a time.** Change only your step's Status row and its `**Tried:**` line, in place, with the Edit tool. Never rewrite a plan file with Write, a script, `sed` or a regex. Where the plan is gitignored (`git check-ignore -q <plan>` succeeds), save the edit and don't commit or push it; where it is committed, commit and push it as before.
 
-**Check CI on HEAD first**, when the project has CI: `gh run list -L 3 --json conclusion,status,headSha,displayTitle` (compare `headSha` with `git rev-parse HEAD`). If the run on HEAD is red, the fix for it is the next step, ahead of the one you were asked for: say so, and carry on only when the maintainer agrees. A run still in progress is not a failure: wait for it (`gh run watch <id> --exit-status`) before you build on it. Triage a red run as in `fix-bug` ("When the bug is a red CI run") before treating it as a blocker; a flaky run is rerun once with `gh run rerun <id> --failed`, and if it goes green you carry on with your task and tell the maintainer that the flaky test's fix is the next step, first in Order.
+**Check CI on HEAD first**, when the project has CI: `gh run list -L 3 --json conclusion,status,headSha,displayTitle` (compare `headSha` with `git rev-parse HEAD`). If the run on HEAD is red, the fix for it is the next step, ahead of the one you were asked for: say so, and carry on only when the maintainer agrees. A run still in progress is not a failure: wait for it (`gh run watch <id> --exit-status`) before you build on it. Before treating a red run as a blocker, read `references/red-ci.md` (two folders up from this skill's base directory) and triage it as it says.
 
 **Keep to the step's Files line.** When the plan step has a `**Files:**` line, the implementer edits, and you commit, only those files, and only within **Edit bounds**. If it needs a file the line doesn't list, it says so in its report and asks first; it doesn't edit the file quietly. Paste the Files line into the implement brief, and have the reviewer flag any changed file the line doesn't list as a blocker. A file marked "possibly" is allowed but is named in the report if it was touched. The behaviour map, the area docs, and the plan's own Status row and its step's Tried line, are always allowed.
 
@@ -98,7 +94,7 @@ Agent({ description: "Design <feature>", subagent_type: "devflow:designer", prom
 
 Start it with **"Feature mode."** and paste, verbatim: the user's request (one paragraph); the **Where things live** table and the whole **Architecture rules** section; the excerpts, map rows and "already exists" findings from step 2; and: *"Design the smallest correct implementation. Do NOT write code; produce only a plan with the sections in your instructions. If something is ambiguous, list it as a question for the maintainer instead of guessing."*
 
-Present the plan to the user and proceed once they're on board (a "go ahead" with no comment counts as approval). For a UI change, paste the UI section's **States** and **Inputs** items as returned.
+Present the plan to the user and proceed once they're on board (a "go ahead" with no comment counts as approval).
 
 ### 4. Implement, test and fix with a Sonnet agent
 
@@ -114,7 +110,6 @@ When the agent returns, **verify before moving on**. Run `python <plugin>/tools/
 - [ ] Every rule in **Architecture rules** holds in the changed code.
 - [ ] Edits stay inside **Edit bounds**. A test older than the change stays as it was (no edit, deletion, skip or xfail, no assertion loosened or removed) unless the plan names it.
 - [ ] `docs/BEHAVIOUR.md` has the new or updated entries, with their tests.
-- [ ] For a UI change, a screenshot exists for each state to capture, or the report says why not.
 - [ ] The version is untouched.
 
 **The implementer's report.** Send a failed check back by SendMessage, and the answer to **needs context**, asking the maintainer when you can't answer; **blocked** goes to the maintainer. Never resend a brief unchanged. Its answer to a BLOCKER goes in the re-review's brief. Its baseline red tests and problems left alone go in your report.
@@ -143,4 +138,4 @@ If this was a plan step, set its Status row to `done`, with the commit hash and 
 
 ### 7. Report back
 
-Tell the user, briefly: what was added and where it shows, which files changed, the commit hash, whether CI on it went green, any `**Gate:**` line that still waits for the maintainer and what they have to do, the "needs a human" items (unreached UI states too), and any follow-up worth doing next. For new UI, end with the implementer's **UI floor**, one line per build.md §5 item (contrast, text measure, states, target size, tokens, worst-case data, motion) marked met, not met or not checked (an item it left out is not checked).
+Tell the user, briefly: what was added and where it shows, which files changed, the commit hash, whether CI on it went green, any `**Gate:**` line that still waits for the maintainer and what they have to do, the "needs a human" items (unreached UI states too), and any follow-up worth doing next. For new UI, end with the implementer's **UI floor** as `ui-changes.md` says.

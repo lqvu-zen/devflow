@@ -115,45 +115,9 @@ The brief gives the draft and the planner's open questions, verbatim, and says: 
 
 If `devflow:planner` isn't available, use `subagent_type: "general-purpose"` with the planner's board `model` and `effort`, and paste the plugin's `agents/planner.md` at the top of the brief.
 
-## Process escapes: review recent sessions
+## Process escapes and diagnosing one session
 
-`docs/BEHAVIOUR.md` § Harness escapes turns each process rule a session broke into a check. You only propose lines; the maintainer decides.
-
-**When:** on request; suggest it after a release or every couple of weeks.
-
-1. **Extract the sessions** to your scratchpad, never into the repo, with the plugin's `tools/session_extract.py`:
-   ```bash
-   python <plugin>/tools/session_extract.py <project path> --count 15 --out <scratchpad>/sessions --exclude <this session's id>
-   ```
-   Subagent records are kept, marked `[sub]`. It prints each file's size; with no folder found, say so and stop. **Never commit transcript text**, or quote more than the short examples below. Then run `python <plugin>/tools/model_check.py <project path> --count 15 --exclude <this session's id>`: per agent call, the model it ran on, its effort where recorded, and what the board says it should have run on.
-2. **Read them in batches.** Batch the files by size, roughly 200 KB each, and give each to a `general-purpose` agent with what the board's `manage-project.readers` row passes, in parallel. Paste into every brief, verbatim:
-   - the profile's **Architecture rules**, **Edit bounds** and **Standing rules**;
-   - the project's `CLAUDE.md`;
-   - the rules every skill shares, from `add-feature`'s "Stop rules", "Before you start, and where you stop", "The workflow" and its orchestrator paragraph: the orchestrator delegates and does not design, implement, test or review itself; claim the step first and, where the plan is committed, commit that one line alone; check CI on HEAD first; stop at a `**Gate:**`; the stop rules (two fix rounds, one more round after BLOCKERS); a stopped step gets a `**Tried:**` line; a step's Files line limits what is edited; status and plan edits are never reverted; no code commit without the maintainer's yes.
-   - the plan-edit rule from "Before you start, and where you stop", verbatim: **Edit the plan one row at a time.** Change only your step's Status row and its `**Tried:**` line, in place, with the Edit tool. Never rewrite a plan file with Write, a script, `sed` or a regex. Where the plan is gitignored (`git check-ignore -q <plan>` succeeds), save the edit and don't commit or push it; where it is committed, commit and push it as before.
-   - that a SessionStart `H` line holding "CI on HEAD" is the session's CI check on HEAD at its start, so the check is not missing there.
-
-   Each agent returns what **The review** in `readers.md` (in this skill's base directory) asks, pasted into its brief verbatim.
-3. **Merge the findings** into one report. For each broken rule, then each correction under its own heading, **Corrections no rule covers**:
-   - **how often**, and in how many sessions;
-   - **one short quoted example,** with its session id;
-   - **a proposed § Harness escapes line:** what happened, and the one thing that now stops it. Name it exactly: the guard rule (`.claude/devflow.json`), the `tools/devflow_checks.py` check, or the skill or profile wording it adds, with the file and heading. A rule that only needs a reminder gets wording, not a hook.
-
-   Add the model check's mismatches as findings, leaving out each one that the step's Model line, a design's part, an **Escalate** area or `fix-bug`'s diagnosis accounts for, and each from a session that ran before the pin or the board last changed.
-
-   Then list the **rules nobody needed** (no session came near them), as a note, not a proposal to remove them.
-4. **Gate: the maintainer approves each proposal,** one at a time. Log each decision. An approved one becomes a plan step in the way "Adding a plan step" describes, with the guard, check or wording change as its content; a `deny` or `ask` rule is marked an **Escalate** step (Opus) with a `**Gate:**`. The coding session that carries out the step adds the § Harness escapes line in the same commit as the change; you don't edit `docs/BEHAVIOUR.md`. Rejected proposals are logged and not raised again unless the same break shows up in later sessions.
-
-Finish with the paste-ready prompt for the first approved step.
-
-## Diagnosing one session
-
-When the maintainer asks why one session went wrong. Read-only: no edits, and no fix advice.
-
-1. **Intake:** what went wrong, and which session. Ask only for what is missing. Given a time or branch, run the review's extract and match each file's `session:`, `branch:` and `time:` lines.
-2. **Extract it:** `python <plugin>/tools/session_extract.py <project path> --session <id> --line-numbers --out <scratchpad>/diagnose`. Each line starts `L<n>`, its line in the `.jsonl` the `source:` line names. If there is no such session, say so and stop. Run `model_check.py` on that `.jsonl` and give its output to the readers.
-3. **One reader per dimension,** in parallel, however short the transcript: never read it yourself. Each: `Agent({ subagent_type: "general-purpose", <the readers row's pass>, prompt: <brief> })`. Brief each with the review's step 2 bullets, the complaint and its dimension from **The diagnosis** in `readers.md`: skills fired, plan adherence, cost and time, quality evidence, request conflicts, stumbles. Each finding is `<session id>.jsonl:<n>`, never a bare `:<n>`, with the whole session id, what happened, and a confidence: high, medium or low. Return each as one line, `- <what happened> (<session id>.jsonl:<n>, <confidence>)`: what happened only, no fix advice. No citation, no finding.
-4. **Report** only the readers' finding lines, unchanged: the likeliest cause first (one of the readers' lines), then each dimension's under its bare name. Every line number is a whole `<session id>.jsonl:<n>`: no legend, no bare `:<n>`, no `:9, :11`. Keep every confidence. Nothing of your own: no lead-in, summary, timing, note or offer, and nothing after the last finding.
+When the maintainer asks you to review recent sessions for the process rules they broke, or why one session went wrong, read `sessions.md` (in this skill's base directory) and follow it. Suggest a review after a release or every couple of weeks.
 
 ## Standing rules
 

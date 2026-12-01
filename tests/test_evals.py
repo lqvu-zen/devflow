@@ -1068,7 +1068,9 @@ class TestEvalFiles(unittest.TestCase):
         problems = []
         for skill, entries in self.depends["skills"].items():
             skill_file_path = ev.skill_path(ROOT, skill)
-            text = (ROOT / skill_file_path).read_text(encoding="utf-8")
+            skill_md = ROOT / skill_file_path
+            beside = sorted(path for path in skill_md.parent.glob("*.md") if path.name != "SKILL.md")
+            text = "\n".join(path.read_text(encoding="utf-8") for path in [skill_md] + beside)
             plugin_root = "/".join(skill_file_path.split("/")[:2]) if skill_file_path.startswith("plugins/") else None
             for agent, (namespace, rel) in sorted(self.agents.items()):
                 if re.search(rf"\b{re.escape(namespace)}:{re.escape(agent)}\b", text) \

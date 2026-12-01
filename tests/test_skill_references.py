@@ -45,16 +45,16 @@ def _bullet(path: Path, heading: str, role: str) -> str:
     return matches[0]
 
 
-ADD_FEATURE = ROOT / "skills" / "add-feature" / "SKILL.md"
-FIX_BUG = ROOT / "skills" / "fix-bug" / "SKILL.md"
+ADD_FEATURE_UI = ROOT / "skills" / "add-feature" / "ui-changes.md"
+FIX_BUG_UI = ROOT / "skills" / "fix-bug" / "ui-bugs.md"
 IMPLEMENTER = ROOT / "agents" / "implementer.md"
 REVIEWER = ROOT / "agents" / "reviewer.md"
 
 BULLETS = {
-    "add-feature designer": (ADD_FEATURE, "## UI changes", "Designer"),
-    "add-feature reviewer": (ADD_FEATURE, "## UI changes", "Reviewer"),
-    "fix-bug designer": (FIX_BUG, "## UI bugs", "Designer"),
-    "fix-bug reviewer": (FIX_BUG, "## UI bugs", "Reviewer"),
+    "add-feature designer": (ADD_FEATURE_UI, "# UI changes", "Designer"),
+    "add-feature reviewer": (ADD_FEATURE_UI, "# UI changes", "Reviewer"),
+    "fix-bug designer": (FIX_BUG_UI, "# UI bugs", "Designer"),
+    "fix-bug reviewer": (FIX_BUG_UI, "# UI bugs", "Reviewer"),
 }
 
 
@@ -65,7 +65,7 @@ class TestUiBriefReferences(unittest.TestCase):
                 self.assertIn(CORE_PHRASE, _bullet(path, heading, role))
 
     def test_add_feature_designer_names_build_and_motion(self):
-        bullet = _bullet(ADD_FEATURE, "## UI changes", "Designer")
+        bullet = _bullet(ADD_FEATURE_UI, "# UI changes", "Designer")
         self.assertRegex(bullet, r"`build\.md`")
         self.assertRegex(bullet, r"`motion\.md`")
 
@@ -83,14 +83,14 @@ class TestUiBriefReferences(unittest.TestCase):
                     self.assertTrue((ROOT / rel).is_file(), rel)
 
     def test_build_md_goes_to_the_add_feature_implementer_only(self):
-        add_feature = _bullet(ADD_FEATURE, "## UI changes", "Implementer")
+        add_feature = _bullet(ADD_FEATURE_UI, "# UI changes", "Implementer")
         self.assertIn("`build.md` (same folder as `core.md`)", add_feature)
         self.assertIn("build.md §5", add_feature)
-        self.assertNotIn("build.md", _bullet(FIX_BUG, "## UI bugs", "Implementer"))
+        self.assertNotIn("build.md", _bullet(FIX_BUG_UI, "# UI bugs", "Implementer"))
 
     def test_reviewer_bullets_pass_motion_in_the_same_words(self):
         tails = []
-        for path, heading in ((ADD_FEATURE, "## UI changes"), (FIX_BUG, "## UI bugs")):
+        for path, heading in ((ADD_FEATURE_UI, "# UI changes"), (FIX_BUG_UI, "# UI bugs")):
             bullet = _bullet(path, heading, "Reviewer")
             with self.subTest(path.parent.name):
                 self.assertIn("`motion.md`", bullet)

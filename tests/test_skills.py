@@ -16,8 +16,7 @@ SKILLS = ROOT / "skills"
 CUT = 20_000
 MARGIN = 1_000
 CEILING = CUT - MARGIN
-ADD_FEATURE_ROOM = 500
-MANAGE_PROJECT_ROOM = 300
+PIPELINE_ROOM = 500
 CLAUDE_MD_LIMIT = 14_000
 STOP_RULES = "**Stop rules in the loop.**"
 ADD_FEATURE = SKILLS / "add-feature" / "SKILL.md"
@@ -26,6 +25,12 @@ RELEASE_PLUGIN = ROOT / "plugins" / "devflow-release"
 RELEASE = RELEASE_PLUGIN / "skills" / "release" / "SKILL.md"
 MANAGE_PROJECT = SKILLS / "manage-project" / "SKILL.md"
 READERS = SKILLS / "manage-project" / "readers.md"
+SESSIONS = SKILLS / "manage-project" / "sessions.md"
+ADD_FEATURE_UI = SKILLS / "add-feature" / "ui-changes.md"
+RED_CI = ROOT / "references" / "red-ci.md"
+SKILL_FILE_CITE = re.compile(r"`([A-Za-z0-9_-]+\.md)` \(in this skill's base directory\)")
+SHARED_CITE = re.compile(r"`(<base>/|<plugin>/)?(references/[\w/.-]+\.md)`")
+WHEN = re.compile(r"\b[Ww]hen\b")
 REVIEW_LIMIT = "A reviewer's BLOCKERS"
 TEMPLATES = ROOT / "templates"
 SETUP = SKILLS / "setup" / "SKILL.md"
@@ -117,6 +122,10 @@ def _skill_mds(root: Path = ROOT) -> list[Path]:
     return found
 
 
+def _reference_files(skill: Path) -> list[Path]:
+    return sorted(path for path in skill.glob("*.md") if path.name != "SKILL.md")
+
+
 def _agent_files(root: Path = ROOT) -> list[Path]:
     found = sorted((root / "agents").glob("*.md"))
     for plugin in _plugin_dirs(root):
@@ -183,10 +192,13 @@ class TestSkillSize(unittest.TestCase):
         self.assertEqual(_across_roots(_too_long), [])
 
     def test_add_feature_keeps_room_to_grow(self):
-        self.assertLessEqual(_length(_reattached_text(ADD_FEATURE)), CEILING - ADD_FEATURE_ROOM)
+        self.assertLessEqual(_length(_reattached_text(ADD_FEATURE)), CEILING - PIPELINE_ROOM)
+
+    def test_fix_bug_keeps_room_to_grow(self):
+        self.assertLessEqual(_length(_reattached_text(FIX_BUG)), CEILING - PIPELINE_ROOM)
 
     def test_manage_project_keeps_room_to_grow(self):
-        self.assertLessEqual(_length(_reattached_text(MANAGE_PROJECT)), CEILING - MANAGE_PROJECT_ROOM)
+        self.assertLessEqual(_length(_reattached_text(MANAGE_PROJECT)), CEILING - PIPELINE_ROOM)
 
     def test_a_skill_at_the_ceiling_is_named(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -461,13 +473,23 @@ def _profile_citations(path: Path) -> tuple[set[str], set[str]]:
     return profile_cited, section_cited - profile_cited
 
 
+def _skill_citations(path: Path) -> tuple[set[str], set[str]]:
+    profile_cited: set[str] = set()
+    section_only: set[str] = set()
+    for each in [path] + _reference_files(path.parent):
+        found_profile, found_section = _profile_citations(each)
+        profile_cited |= found_profile
+        section_only |= found_section
+    return profile_cited, section_only
+
+
 def _citation_errors(skills_dir: Path, templates_dir: Path) -> list[str]:
     profile = _profile_names(templates_dir)
     headings = _template_headings(templates_dir)
     errors = []
     for path in sorted(skills_dir.glob("*/SKILL.md")):
         skill = path.parent.name
-        profile_cited, section_only = _profile_citations(path)
+        profile_cited, section_only = _skill_citations(path)
         for name in sorted(profile_cited - profile):
             errors.append(f"{skill}: cites **{name}**, which templates/devflow.md lacks")
         for name in sorted(section_only - profile - headings):
@@ -676,7 +698,7 @@ class TestProfileHeadings(unittest.TestCase):
     def test_the_skills_cite_every_template_heading(self):
         cited: set[str] = set()
         for path in _skill_mds():
-            profile_cited, section_only = _profile_citations(path)
+            profile_cited, section_only = _skill_citations(path)
             cited |= profile_cited | section_only
         self.assertEqual(set(_profile_sections(TEMPLATES)) - cited, set())
 
@@ -845,6 +867,126 @@ class TestSkillFiles(unittest.TestCase):
         self.assertEqual(found, ["docs/mixed.md: LF line endings", "lf.py: LF line endings"])
 
 
+def _shared_options(skill: Path, root: Path, prefix: str, cited: str) -> list[Path]:
+    if prefix == "<base>/":
+        return [root / cited]
+    if prefix == "<plugin>/":
+        return [skill.parents[1] / cited]
+    nested = [path for path in skill.rglob("*") if path.as_posix().endswith("/" + cited)]
+    return [skill / cited, skill.parents[1] / cited, root / cited] + nested
+
+
+def _missing_references(root: Path = ROOT) -> list[str]:
+    errors = set()
+    for skill_md in _skill_mds(root):
+        skill = skill_md.parent
+        for path in [skill_md] + _reference_files(skill):
+            rel = path.relative_to(root).as_posix()
+            text = path.read_text(encoding="utf-8")
+            for name in SKILL_FILE_CITE.findall(text):
+                if not (skill / name).is_file():
+                    errors.add(f"{rel}: names {name}, which does not exist")
+            for prefix, cited in SHARED_CITE.findall(text):
+                if not any(option.is_file() for option in _shared_options(skill, root, prefix, cited)):
+                    errors.add(f"{rel}: names {prefix}{cited}, which does not exist")
+    return sorted(errors)
+
+
+def _reads_when(line: str, name: str) -> bool:
+    reads = re.search(rf"\b[Rr]ead `{re.escape(name)}` \(in this skill's base directory\)", line)
+    return bool(reads and WHEN.search(line))
+
+
+def _unread_references(root: Path = ROOT) -> list[str]:
+    errors = []
+    shared_read: set[str] = set()
+    for skill_md in _skill_mds(root):
+        skill = skill_md.parent
+        references = _reference_files(skill)
+        names = {path.name for path in references}
+        lines = _reattached_text(skill_md).splitlines()
+        reached = {name for name in names if any(_reads_when(line, name) for line in lines)}
+        waiting = sorted(reached)
+        while waiting:
+            text = (skill / waiting.pop()).read_text(encoding="utf-8")
+            for name in SKILL_FILE_CITE.findall(text):
+                if name in names and name not in reached:
+                    reached.add(name)
+                    waiting.append(name)
+        for path in references:
+            if path.name not in reached:
+                errors.append(f"{path.relative_to(root).as_posix()}: no line in its SKILL.md says when to read it")
+        for path in [skill_md] + references:
+            shared_read.update(re.findall(r"\b[Rr]ead `(?:<base>/)?references/([^`]+)`", path.read_text(encoding="utf-8")))
+    for path in sorted((root / "references").glob("*.md")):
+        if path.name not in shared_read:
+            errors.append(f"references/{path.name}: no skill says to read it")
+    return sorted(errors)
+
+
+class TestReferenceFiles(unittest.TestCase):
+    def test_every_named_file_exists(self):
+        self.assertEqual(_missing_references(), [])
+
+    def test_every_reference_file_is_read_from_its_skill(self):
+        self.assertEqual(_unread_references(), [])
+
+    def test_a_named_file_that_does_not_exist_is_named(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            _skill(
+                root / "skills",
+                "a",
+                "name: a\r\n",
+                "When it rains, read `gone.md` (in this skill's base directory).\r\n"
+                "Read `references/none.md` and follow it.\r\n"
+                "Read `references/here.md` too.\r\n",
+            )
+            _write(root / "references" / "here.md", "# Here\r\n")
+            found = _missing_references(root)
+        self.assertEqual(
+            found,
+            [
+                "skills/a/SKILL.md: names gone.md, which does not exist",
+                "skills/a/SKILL.md: names references/none.md, which does not exist",
+            ],
+        )
+
+    def test_a_reference_file_no_skill_line_reads_is_named(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            skills = root / "skills"
+            _skill(skills, "b", "name: b\r\n")
+            _write(skills / "b" / "extra.md", "# Extra\r\n")
+            _skill(skills, "c", "name: c\r\n", "Read `notes.md` (in this skill's base directory) and follow it.\r\n")
+            _write(skills / "c" / "notes.md", "# Notes\r\n")
+            _skill(
+                skills,
+                "d",
+                "name: d\r\n",
+                "When asked, read `more.md` (in this skill's base directory) and follow it.\r\n",
+            )
+            _write(skills / "d" / "more.md", "Then follow `deep.md` (in this skill's base directory).\r\n")
+            _write(skills / "d" / "deep.md", "# Deep\r\n")
+            _skill(
+                skills,
+                "e",
+                "name: e\r\n",
+                "When it is red, read `references/shared.md` (two folders up from this skill's base directory).\r\n",
+            )
+            _write(root / "references" / "shared.md", "# Shared\r\n")
+            _write(root / "references" / "orphan.md", "# Orphan\r\n")
+            found = _unread_references(root)
+        self.assertEqual(
+            found,
+            [
+                "references/orphan.md: no skill says to read it",
+                "skills/b/extra.md: no line in its SKILL.md says when to read it",
+                "skills/c/notes.md: no line in its SKILL.md says when to read it",
+            ],
+        )
+
+
 class TestCrossSkillCitations(unittest.TestCase):
     def test_every_cited_heading_of_another_skill_exists(self):
         self.assertEqual(_across_roots(_cross_citation_errors), [])
@@ -954,7 +1096,7 @@ class TestSharedRules(unittest.TestCase):
                 self.assertEqual(_section_of(ADD_FEATURE, lead_in), heading)
 
     def test_the_project_manager_cites_every_heading_holding_a_shared_rule(self):
-        lines = [line for line in _reattached_text(MANAGE_PROJECT).splitlines() if SHARED_LIST in line]
+        lines = [line for line in _reattached_text(SESSIONS).splitlines() if SHARED_LIST in line]
         self.assertEqual(len(lines), 1)
         cited = {
             name
@@ -1237,7 +1379,7 @@ class TestCommitWaitsForTheYes(unittest.TestCase):
                 self.assertNotIn(WAIT_LEAD_IN, path.read_text(encoding="utf-8"))
 
     def test_the_project_manager_lists_the_rule(self):
-        lines = [line for line in _reattached_text(MANAGE_PROJECT).splitlines() if SHARED_LIST in line]
+        lines = [line for line in _reattached_text(SESSIONS).splitlines() if SHARED_LIST in line]
         self.assertEqual(len(lines), 1)
         self.assertIn(MANAGER_WAIT_ITEM, lines[0])
 
@@ -1649,11 +1791,11 @@ class TestSessionReview(unittest.TestCase):
         ):
             with self.subTest(words=words):
                 self.assertIn(words, returns)
-        section = _section(MANAGE_PROJECT, "## Process escapes: review recent sessions")
+        section = _section(SESSIONS, "## Process escapes: review recent sessions")
         self.assertIn("Each agent returns what **The review** in `readers.md`", section)
 
     def test_the_report_lists_the_corrections_under_their_own_heading(self):
-        section = _section(MANAGE_PROJECT, "## Process escapes: review recent sessions")
+        section = _section(SESSIONS, "## Process escapes: review recent sessions")
         places = [
             section.find(words)
             for words in (
@@ -1668,7 +1810,7 @@ class TestSessionReview(unittest.TestCase):
 
 class TestSessionDiagnosis(unittest.TestCase):
     def test_each_dimension_has_its_reader_line(self):
-        section = _section(MANAGE_PROJECT, "## Diagnosing one session")
+        section = _section(SESSIONS, "## Diagnosing one session")
         dimensions = [
             "skills fired",
             "plan adherence",
@@ -1685,18 +1827,18 @@ class TestSessionDiagnosis(unittest.TestCase):
         self.assertNotIn("**The review**", section)
 
     def test_every_transcript_gets_its_readers_and_each_finding_names_the_file(self):
-        section = _section(MANAGE_PROJECT, "## Diagnosing one session")
+        section = _section(SESSIONS, "## Diagnosing one session")
         for words in ("however short the transcript: never read it yourself", "`<session id>.jsonl:<n>`, never a bare `:<n>`", "No citation, no finding"):
             with self.subTest(words=words):
                 self.assertIn(words, section)
         self.assertNotIn("`<.jsonl path>:<n>`", section)
 
     def test_each_reader_call_names_the_general_purpose_agent_and_the_readers_row(self):
-        section = _section(MANAGE_PROJECT, "## Diagnosing one session")
+        section = _section(SESSIONS, "## Diagnosing one session")
         self.assertIn('Agent({ subagent_type: "general-purpose", <the readers row\'s pass>', section)
 
     def test_the_report_writes_every_line_number_whole(self):
-        section = _section(MANAGE_PROJECT, "## Diagnosing one session")
+        section = _section(SESSIONS, "## Diagnosing one session")
         for words in (
             "Every line number is a whole `<session id>.jsonl:<n>`",
             "no legend, no bare `:<n>`, no `:9, :11`",
@@ -1707,7 +1849,7 @@ class TestSessionDiagnosis(unittest.TestCase):
         self.assertNotIn("as returned", section)
 
     def test_the_report_is_the_readers_finding_lines_and_nothing_else(self):
-        section = _section(MANAGE_PROJECT, "## Diagnosing one session")
+        section = _section(SESSIONS, "## Diagnosing one session")
         for words in (
             "Return each as one line, `- <what happened> (<session id>.jsonl:<n>, <confidence>)`: what happened only, no fix advice",
             "**Report** only the readers' finding lines, unchanged",
@@ -1720,11 +1862,11 @@ class TestSessionDiagnosis(unittest.TestCase):
         self.assertNotIn("**Report** the likeliest cause, then", section)
 
     def test_a_time_or_branch_is_matched_against_the_extract_header_lines(self):
-        section = _section(MANAGE_PROJECT, "## Diagnosing one session")
+        section = _section(SESSIONS, "## Diagnosing one session")
         self.assertIn("match each file's `session:`, `branch:` and `time:` lines", section)
 
     def test_citations_carry_the_whole_session_id(self):
-        section = _section(MANAGE_PROJECT, "## Diagnosing one session")
+        section = _section(SESSIONS, "## Diagnosing one session")
         self.assertIn("never a bare `:<n>`, with the whole session id", section)
 
 
@@ -1740,16 +1882,19 @@ def _floor_bullets() -> list[str]:
 
 class TestUiReport(unittest.TestCase):
     def test_the_presented_design_pastes_the_designers_states_and_inputs(self):
-        present = _paragraph(ADD_FEATURE, "Present the plan to the user")
+        present = _section(ADD_FEATURE_UI, "## At steps 3, 4 and 7")
         self.assertIn(PRESENT_UI, present)
-        self.assertNotIn("name the states and inputs", present)
+        for path in (ADD_FEATURE, ADD_FEATURE_UI):
+            with self.subTest(path=path.name):
+                self.assertNotIn("name the states and inputs", path.read_text(encoding="utf-8"))
         ui = _section(DESIGNER, "## UI section")
         for label in ("**States**", "**Inputs**"):
             with self.subTest(label=label):
                 self.assertIn(f"- {label}: every", ui)
 
     def test_the_report_lists_every_floor_item_with_its_mark(self):
-        report = _subsection(ADD_FEATURE, "### 7.")
+        self.assertIn("**UI floor** as `ui-changes.md` says", _subsection(ADD_FEATURE, "### 7."))
+        report = _section(ADD_FEATURE_UI, "## At steps 3, 4 and 7")
         self.assertIn("**UI floor**", report)
         report = report.split("**UI floor**", 1)[1]
         self.assertIn(FLOOR_MARKS, report)
@@ -2443,7 +2588,7 @@ class TestRootCauseAndProofOfRed(unittest.TestCase):
         self.assertIn(REPORT_NAMES_THE_SOURCE, _subsection(FIX_BUG, "### 7."))
 
     def test_a_flaky_fix_waits_on_the_condition(self):
-        self.assertIn("wait on the condition, not a sleep", FIX_BUG.read_text(encoding="utf-8"))
+        self.assertIn("wait on the condition, not a sleep", RED_CI.read_text(encoding="utf-8"))
         self.assertIn("never a sleep", _section(DESIGNER, "## Bug mode: diagnose"))
 
     def test_the_implementer_proves_red_in_a_throwaway_worktree(self):
