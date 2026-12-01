@@ -2,7 +2,7 @@
 
 ## Process escapes: review recent sessions
 
-`docs/BEHAVIOUR.md` § Harness escapes turns each process rule a session broke into a check. You only propose lines; the maintainer decides.
+`docs/BEHAVIOUR.md` § Harness escapes turns each process rule a session broke into a check. You only propose lines and scripts; the maintainer decides.
 
 **When:** on request; suggest it after a release or every couple of weeks.
 
@@ -26,8 +26,13 @@
 
    Add the model check's mismatches as findings, leaving out each one that the step's Model line, a design's part, an **Escalate** area or `fix-bug`'s diagnosis accounts for, and each from a session that ran before the pin or the board last changed.
 
+   Then, under its own heading, **Work done in words**: each job the readers report, matched across their batches by what it does, that was done at least twice, in one session or across sessions:
+   - **how often**, and in how many sessions;
+   - **one short quoted example,** with its session id;
+   - **a proposed script:** where it lives (the plugin's `tools/` or one a skill ships), what it replaces, and the skill or file that would call it. Propose no § Harness escapes line for it.
+
    Then list the **rules nobody needed** (no session came near them), as a note, not a proposal to remove them.
-4. **Gate: the maintainer approves each proposal,** one at a time. Log each decision. An approved one becomes a plan step in the way "Adding a plan step" describes, with the guard, check or wording change as its content; a `deny` or `ask` rule is marked an **Escalate** step (Opus) with a `**Gate:**`. The coding session that carries out the step adds the § Harness escapes line in the same commit as the change; you don't edit `docs/BEHAVIOUR.md`. Rejected proposals are logged and not raised again unless the same break shows up in later sessions.
+4. **Gate: the maintainer approves each proposal,** one at a time. Log each decision. An approved one becomes a plan step in the way "Adding a plan step" describes, with the guard, check or wording change as its content; a `deny` or `ask` rule is marked an **Escalate** step (Opus) with a `**Gate:**`. The coding session that carries out the step adds the § Harness escapes line in the same commit as the change; you don't edit `docs/BEHAVIOUR.md`. An approved script proposal becomes an `/devflow:add-feature` plan step the same way, with the script, its test and the skill or file that calls it as its content, and no § Harness escapes line. Rejected proposals are logged and not raised again unless the same break shows up in later sessions.
 
 Finish with the paste-ready prompt for the first approved step.
 

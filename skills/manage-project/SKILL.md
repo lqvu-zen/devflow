@@ -117,7 +117,7 @@ If `devflow:planner` isn't available, use `subagent_type: "general-purpose"` wit
 
 ## Process escapes and diagnosing one session
 
-When the maintainer asks you to review recent sessions for the process rules they broke, or why one session went wrong, read `sessions.md` (in this skill's base directory) and follow it. Suggest a review after a release or every couple of weeks.
+When the maintainer asks you to review recent sessions for the process rules they broke or the work they did in words, or why one session went wrong, read `sessions.md` (in this skill's base directory) and follow it. Suggest a review after a release or every couple of weeks.
 
 ## Standing rules
 

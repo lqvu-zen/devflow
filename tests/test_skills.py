@@ -1807,6 +1807,43 @@ class TestSessionReview(unittest.TestCase):
         self.assertNotIn(-1, places)
         self.assertEqual(places, sorted(places))
 
+    def test_the_review_readers_return_the_work_done_in_words(self):
+        returns = _section(READERS, "## The review")
+        for words in (
+            "as a group of its own headed **Work done in words**",
+            "the same command chain",
+            "the same files read to work out one fact",
+            "the same check done by reading",
+            "the same text assembled by hand",
+            "how many times you saw it",
+            "even if you saw it once",
+            "write no script",
+        ):
+            with self.subTest(words=words):
+                self.assertIn(words, returns)
+
+    def test_the_report_lists_work_done_in_words_with_a_script_proposal(self):
+        section = _section(SESSIONS, "## Process escapes: review recent sessions")
+        places = [
+            section.find(words)
+            for words in (
+                "**a proposed § Harness escapes line:**",
+                "under its own heading, **Work done in words**",
+                "matched across their batches",
+                "**a proposed script:**",
+                "the skill or file that would call it",
+                "4. **Gate:",
+            )
+        ]
+        self.assertNotIn(-1, places)
+        self.assertEqual(places, sorted(places))
+
+    def test_an_approved_script_proposal_becomes_an_add_feature_step(self):
+        section = _section(SESSIONS, "## Process escapes: review recent sessions")
+        approval = section[section.index("4. **Gate:"):section.index("Finish with")]
+        self.assertIn("An approved script proposal becomes an `/devflow:add-feature` plan step", approval)
+        self.assertIn("no § Harness escapes line", approval)
+
 
 class TestSessionDiagnosis(unittest.TestCase):
     def test_each_dimension_has_its_reader_line(self):

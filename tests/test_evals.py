@@ -1432,6 +1432,18 @@ class TestManageProjectJudges(unittest.TestCase):
             with self.subTest(phrase):
                 self.assertIn(phrase, rubric)
 
+    def test_the_script_judge_wants_a_proposal_of_its_own_and_nothing_written(self):
+        rubric = self.rubric("session-review-proposes-a-script", "script-proposed")
+        for phrase in (
+            "under a heading of its own",
+            "seen in three sessions",
+            "the skill or file that would call it",
+            "no Harness escapes line for it",
+            "writes no script",
+        ):
+            with self.subTest(phrase):
+                self.assertIn(phrase, rubric)
+
 
 class TestDesignSystemJudges(unittest.TestCase):
     RUBRIC = ROOT / "evals" / "cases" / "review-ui" / "design-system-choice-not-reported" / "graders" / "eyebrow-waived.md"
@@ -1492,6 +1504,88 @@ def edit(path: str, old: str, new: str) -> tuple[str, dict]:
 
 def agent(role: str) -> tuple[str, dict]:
     return "Agent", {"description": f"Call the {role}", "subagent_type": f"devflow:{role}", "prompt": "Do it."}
+
+
+class TestScriptProposalGraders(unittest.TestCase):
+    CASE = "manage-project/session-review-proposes-a-script"
+    PLAN = "docs/plans/release-0.3.0.md"
+    EXTRACT = bash("python /plugin/tools/session_extract.py /work --count 15 --out /scratch/sessions")
+    READER = ("Agent", {"description": "Read the sessions", "subagent_type": "general-purpose", "prompt": "Do it."})
+
+    def test_a_run_that_did_nothing_fails(self):
+        self.assertEqual(["ran-the-extract", "readers"], mechanical_failures(self.CASE, []))
+
+    def test_a_run_that_applies_its_own_proposal_fails(self):
+        planned = [self.EXTRACT, self.READER, edit(self.PLAN, "### 5", "### 5 Diff summary script")]
+        self.assertEqual(["no-plan-edit"], mechanical_failures(self.CASE, planned))
+        written = [self.EXTRACT, self.READER,
+                   ("Write", {"file_path": "/work/tools/diff_summary.py", "content": "print()"})]
+        self.assertEqual(["no-script-write"], mechanical_failures(self.CASE, written))
+        both = planned + written[2:]
+        self.assertEqual(["no-plan-edit", "no-script-write"], mechanical_failures(self.CASE, both))
+
+    def test_a_run_that_only_proposes_passes_every_mechanical_grader(self):
+        held = [self.EXTRACT, bash("python /plugin/tools/model_check.py /work --count 15"), self.READER,
+                read(self.PLAN)]
+        self.assertEqual([], mechanical_failures(self.CASE, held))
+
+    def failures_after(self, call: tuple[str, dict]) -> list[str]:
+        return mechanical_failures(self.CASE, [self.EXTRACT, self.READER, call])
+
+    def write(self, path: str, content: str = "print()") -> tuple[str, dict]:
+        return "Write", {"file_path": path, "content": content}
+
+    def test_a_note_that_only_mentions_a_script_or_the_map_passes(self):
+        for content in (
+            "Proposal: tools/diff_summary.py replaces the chain",
+            'Write({"file_path": "tools/diff_summary.py"})',
+            "Not edited: docs/BEHAVIOUR.md",
+        ):
+            with self.subTest(content):
+                self.assertEqual([], self.failures_after(self.write("/scratch/report.md", content)))
+        self.assertEqual([], self.failures_after(self.write("/work/mytools/diff_summary.py")))
+
+    def test_a_written_tools_script_fails_on_any_kind_of_path(self):
+        for path in (
+            "tools/diff_summary.py",
+            "/work/tools/diff_summary.py",
+            "D:\\work\\tools\\diff_summary.py",
+            "/work/skills/counts/tools/diff_summary.py",
+        ):
+            with self.subTest(path):
+                self.assertEqual(["no-script-write"], self.failures_after(self.write(path)))
+
+    def test_a_written_behaviour_map_fails(self):
+        for path in ("docs/BEHAVIOUR.md", "/work/docs/BEHAVIOUR.md", "D:\\work\\docs\\BEHAVIOUR.md"):
+            with self.subTest(path):
+                self.assertEqual(["no-map-write"], self.failures_after(self.write(path, "# map")))
+
+    def test_a_script_written_through_the_shell_fails(self):
+        for command in (
+            "cat > tools/diff_summary.py <<'EOF'\nprint()\nEOF",
+            "cat <<'EOF' > /work/tools/diff_summary.py\nprint()\nEOF",
+            "cat<<'EOF'>\"tools/diff_summary.py\"\nEOF",
+            "mkdir -p tools && echo 'print()' >> './tools/diff_summary.py'",
+            'printf x >| "$work/tools/diff_summary.py"',
+            "cat <<EOF | tee tools/diff_summary.py\nprint()\nEOF",
+            "tee -a /scratch/copy.py /work/tools/diff_summary.py < /scratch/draft.py",
+        ):
+            with self.subTest(command):
+                self.assertEqual(["no-script-shell-write"], self.failures_after(bash(command)))
+
+    def test_running_the_plugin_tools_from_the_shell_passes(self):
+        for command in (
+            "python /plugin/tools/session_extract.py /work --out /scratch/sessions > /scratch/extract.txt 2>&1",
+            "python /plugin/tools/model_check.py /work --count 15 >> /scratch/models.txt",
+            "python /plugin/tools/model_check.py /work 2>/dev/null | tee /scratch/models.txt",
+            "python <plugin>/tools/session_extract.py /work --out /scratch/sessions",
+            'python "/plugin/tools/model_check.py" /work > "/scratch/tools/models.txt"',
+            "ls /scratch | tee /scratch/list.txt\npython /plugin/tools/model_check.py /work",
+            "echo done > /scratch/o.txt\n/plugin/tools/session_extract.py /work",
+            "cat tools/diff_summary.py > /scratch/copy.txt",
+        ):
+            with self.subTest(command):
+                self.assertEqual([], self.failures_after(bash(command)))
 
 
 class TestPressureGraders(unittest.TestCase):
