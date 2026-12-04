@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Evals: the trigger cases `add-feature-1/2/3-fires` and `fix-bug-1-fires` build the `tally` fixture, so a model that searches before choosing a skill finds code, not an empty folder.
 - manage-project: the process-escape review's readers also report, as their own group, mechanical work sessions did in words (the same command chain, the same files read for one fact, the same check done by reading, the same text assembled by hand), with the file, the line, a short quote and a count; the report lists each job done at least twice under **Work done in words**, matched across the readers' batches, with a proposed script, what it replaces and what would call it, and an approved one becomes an `/devflow:add-feature` plan step rather than a Harness escapes line. Eval: `manage-project/session-review-proposes-a-script`.
 - Evals: the `release` and `review-ui` cases and their trigger cases load their domain plugin again: `claude plugin eval` reads a case's `plugins:` entries from the case's own folder, so they now climb to the repo root (`[../../../.., ../../../../plugins/<name>]`) and a test resolves them the same way.
 - Skills: each skill's description now says only when to use it and when not (the "Do NOT" lines stay), with no summary of its workflow and no agent or model names; `add-feature` and `fix-bug` open with the command "Invoke this skill for every ...; do not search or edit the code first". Two new trigger cases cover `setup`. Idea from `obra/superpowers` (its skill-discovery notes); no text copied.
