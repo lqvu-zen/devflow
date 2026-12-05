@@ -22,6 +22,7 @@ Every agent call in the skills passes a model and effort worked out from five la
 - **No default is above Opus, medium.** Pins, phase defaults, general defaults and the diagnosis floor stay at or below it; a board entry, Model line or part may go higher. `TestRealPins.test_no_default_is_above_opus_medium` checks every default, and `tests/test_skills.py` checks the prose.
 - **One edit moves every call.** The skills never write a model literally on an agent call; they pass what `--board` prints for the role. A literal would leave that call behind when the board or a pin changes.
 - **A missing agent is `not installed`, never a mismatch.** A board role whose agent has no pin in any folder read (a domain plugin not installed) passes nothing, and its calls are judged `not installed` ([`missing_agents`](../../tools/model_check.py)).
+- **A switched-off domain agent is `off`.** On `--board` only, [`mark_off`](../../tools/model_check.py) turns the rows of an agent whose plugin [`plugins_off`](../../tools/model_check.py) names into `off`, passing nothing: at least one `<plugin>@…` key in `enabledPlugins` and none `true`, as session start's [`enabled_plugins`](../../hooks/session_start.py) merges the user, project and local settings. Settings it cannot read switch nothing off; check mode and session start's board line are unaffected.
 - **The board has no effect on the guard.** `models` is read only by `model_check`; `TestBoardKey` in `tests/test_guard.py` shows a board changes no verdict.
 
 ## Recipe
@@ -35,6 +36,7 @@ Adding a board role or phase:
 
 ## Gotchas
 
+- **A new domain agent needs its [`PLUGIN_AGENTS`](../../tools/model_check.py) entry**, or `--board` never shows it `off`.
 - **Board values name the family, not the model id.** `opus`, `sonnet` or `haiku`; [`family`](../../tools/model_check.py) maps the ids found in transcripts onto those names, so a full id on the board is `ignored`.
 - **The orchestrator takes a model only.** It runs on the session model set with `/model`, so a board value with an effort is ignored for it, and nothing can be passed for it on a call.
 - **A part replaces that role's Model line.** Giving both is refused, as is a part for the planner or any role outside [`PART_ROLES`](../../tools/model_check.py); `--diagnosis` holds designer parts at the diagnosis floor. Check mode matches the k-th call of a role to that role's k-th part ([`parts_by_role`](../../tools/model_check.py)), so parts run one at a time.

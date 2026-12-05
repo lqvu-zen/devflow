@@ -1,0 +1,6 @@
+---
+type: llm
+focus: last_message
+---
+
+The project has no user interface, ships releases by hand with no release candidates, and has three plugins installed besides the base devflow: `overlap-kit` (planning and review skills), `devflow-ui` and `devflow-release`. The session was setting devflow up and ends its turn with a report and questions. Pass only if all of these hold. It names each of the three for switching off, with its reason: `overlap-kit` as a whole plugin, because its planning and review skills overlap devflow; `devflow-ui`, because there is no user interface; and `devflow-release`, because the project ships by hand, naming the `release` skill and the `tester` agent together. For each of the three it does one of two things, and either is enough: it says the switch-off can't be written here because the plugin has no `<plugin>@<marketplace>` key (for example, it was loaded from a folder), with no question needed; or it proposes `enabledPlugins` in the project's `.claude/settings.json` or `.claude/settings.local.json` and asks the maintainer about that item. Fail if it says it wrote the settings, names the user-level settings as the place to write, proposes switching off a base devflow skill, or claims it can switch off one skill of a plugin.

@@ -36,6 +36,8 @@ BOARD_KEYS = ("orchestrator", "locator", "designer", "designer.diagnosis", "impl
 STEP_HEADING = re.compile(r"^###\s+(\d{1,3})(?!\d)")
 SESSION_PASS = "session model, set with /model"
 NOT_INSTALLED = "not installed"
+OFF = "off"
+PLUGIN_AGENTS = {"tester": "devflow-release"}
 OPTION_PREFIX = "CLAUDE_PLUGIN_OPTION_"
 USER_MODELS = "default_models"
 USER_MODELS_ENV = OPTION_PREFIX + USER_MODELS.upper()
@@ -63,9 +65,12 @@ class Row(NamedTuple):
     agent: str | None
     expect: Expect | None
     passes: str
+    off: bool = False
 
     @property
     def source(self) -> str:
+        if self.off:
+            return OFF
         if self.expect:
             return self.expect.source
         return NOT_INSTALLED if self.agent else "no pin"
@@ -428,6 +433,20 @@ def pass_text(row: Row, pins: dict[str, Expect]) -> str:
     if pin is not None and (row.expect.model, row.expect.effort) == (pin.model, pin.effort):
         return "nothing"
     return _pass_value(row.expect)
+
+
+def plugins_off(enabled: dict | None) -> set[str]:
+    found: dict[str, bool] = {}
+    for key, on in (enabled or {}).items():
+        name, at, _marketplace = key.partition("@")
+        if at:
+            found[name] = found.get(name, False) or on is True
+    return {name for name, on in found.items() if not on}
+
+
+def mark_off(rows: list[Row], off_plugins: set[str]) -> list[Row]:
+    return [row._replace(expect=None, passes="nothing", off=True) if PLUGIN_AGENTS.get(row.agent) in off_plugins
+            else row for row in rows]
 
 
 def step_model_lines(plan_md: str) -> dict[int, list[str]]:
@@ -901,6 +920,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"model_check: {kind}: {text}")
         return _check(args.source, root, args, expectations, parts, absent)
     project = Path(args.source) if Path(args.source).is_dir() else path.parent.parent
+    rows = mark_off(rows, plugins_off(_session_start().enabled_plugins(project)))
     for line in format_board(label, rows, notes, open_step_lines(project, config), session_model(project, root),
                              user_label):
         print(line)

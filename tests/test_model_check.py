@@ -1045,6 +1045,57 @@ class TestDomainPins(BoardFixture):
         self.assertEqual(code, 1, output)
 
 
+class TestPluginOff(BoardFixture):
+    def setUp(self):
+        super().setUp()
+        self.domain = self.base / "devflow-release" / "agents"
+        self.domain.mkdir(parents=True)
+        (self.agents / "tester.md").replace(self.domain / "tester.md")
+        self.user = self.base / "user"
+        self.user.mkdir()
+        patcher = mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.user)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.write_board(None)
+
+    def settings(self, path: Path, enabled: dict) -> None:
+        path.write_text(json.dumps({"enabledPlugins": enabled}), encoding="utf-8")
+
+    def project_settings(self, enabled: dict, name: str = "settings.json") -> None:
+        self.settings(self.project / ".claude" / name, enabled)
+
+    def table(self, *extra: str) -> dict[str, list[str]]:
+        code, output = self.board(*extra)
+        self.assertEqual(code, 0, output)
+        return board_table(output)
+
+    def test_a_switched_off_plugin_shows_its_agent_off(self):
+        self.project_settings({"devflow-release@devflow": False})
+        for extra in ((), ("--extra-agents", str(self.domain))):
+            table = self.table(*extra)
+            self.assertEqual(table["tester"][1:5], ["-", "-", "off", "nothing"])
+            self.assertEqual(table["designer"][1:5], ["opus", "medium", "pin", "nothing"])
+
+    def test_local_on_beats_project_off(self):
+        self.project_settings({"devflow-release@devflow": False})
+        self.project_settings({"devflow-release@devflow": True}, "settings.local.json")
+        table = self.table("--extra-agents", str(self.domain))
+        self.assertEqual(table["tester"][1:5], ["sonnet", "medium", "pin", "nothing"])
+        self.assertEqual(self.table()["tester"][1:5], ["-", "-", "not installed", "nothing"])
+
+    def test_another_plugin_switched_off_leaves_the_tester(self):
+        self.project_settings({"devflow-ui@devflow": False})
+        self.assertEqual(self.table()["tester"][1:5], ["-", "-", "not installed", "nothing"])
+
+    def test_the_user_settings_count(self):
+        self.settings(self.user / "settings.json", {"devflow-release@devflow": False})
+        self.assertEqual(self.table()["tester"][1:5], ["-", "-", "off", "nothing"])
+
+    def test_unreadable_settings_switch_nothing_off(self):
+        (self.project / ".claude" / "settings.json").write_text("not json", encoding="utf-8")
+        self.assertEqual(self.table()["tester"][1:5], ["-", "-", "not installed", "nothing"])
+
+
 class TestEscalatedWithoutABoard(Fixture):
     def test_an_escalated_implementer_on_the_default_is_ok(self):
         missing = str(self.base / "no-config.json")
