@@ -58,7 +58,7 @@ This project uses the devflow plugin. Its profile is `.claude/devflow.md` (archi
 
 - New capability or improvement: `/devflow:add-feature`. Bug or red CI: `/devflow:fix-bug`. Shipping: by hand, as the plan's release step, with no candidate (Standing rules in the profile); not `/devflow-release:release`. Status, issues, plans and decisions: `/devflow:manage-project`. Continue the plan: `/devflow:next-step`. An idea not yet thought through: `/devflow:brainstorm`.
 - What must keep working, on every surface, with the test guarding each: `docs/BEHAVIOUR.md`. Read an area's rows before changing it; a fix updates its entry and test, a new behaviour adds one.
-- Project status: `docs/STATUS.md`, kept by the project manager. Plans: `docs/plans/`, one fresh coding session per step; claim the step first. Both are local and gitignored, as are `docs/archive/` and `docs/PROMPTS.md`.
+- Project status: `docs/STATUS.md`, kept by the project manager. Plans: `docs/plans/`, one fresh coding session per step; claim the step first. Both are local and gitignored, as is `docs/archive/`.
 - Learning from another repo: this repo's `/survey`.
 - The version changes only in a `Release X.Y.Z` commit.
 - **Branches.** Work lands on `develop`; `main` (what users install) moves only at a release, by a fast-forward to the `Release X.Y.Z` commit, which then gets the `vX.Y.Z` tag. Evals run from a checkout frozen at one `develop` commit, never from the working folder.

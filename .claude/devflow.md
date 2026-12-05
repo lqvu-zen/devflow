@@ -70,7 +70,7 @@ Behaviour evals cost money (a full run is about $11 to $14). `python tools/eval_
 - **The implementer may edit:** `skills/`, `plugins/` (except `plugins/devflow-ui/skills/review-ui/vendor/` and `plugins/*/.claude-plugin/plugin.json`), `references/`, `agents/`, `hooks/guard.py`, `hooks/session_start.py`, `tools/`, `templates/`, `tests/`, `evals/cases/`, `evals/fixture/`, `README.md`, the `Unreleased` section of `CHANGELOG.md`, `CLAUDE.md`, `docs/BEHAVIOUR.md`, `docs/architecture/`.
 - **Only when the plan names them:** `hooks/hooks.json`, `.github/workflows/`, `.gitignore`, `.gitattributes`, `.editorconfig`, `plugins/devflow-ui/skills/review-ui/vendor/` (re-copied from upstream), `.claude/`, a new plugin's `plugins/<name>/.claude-plugin/plugin.json` and its entry in `.claude-plugin/marketplace.json` (both with no `version`).
 - **Never edited outside a release commit:** `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `plugins/*/.claude-plugin/plugin.json`, except a new plugin's, above.
-- **Never staged:** `evals/results/`, `__pycache__/`, `docs/plans/`, `docs/STATUS.md`, `docs/archive/`, `docs/PROMPTS.md`, anything under `~/.claude/`.
+- **Never staged:** `evals/results/`, `__pycache__/`, `docs/plans/`, `docs/STATUS.md`, `docs/archive/`, anything under `~/.claude/`.
 
 ## Escalate
 
@@ -126,6 +126,6 @@ Rules from the decision log that every session keeps (the project manager adds t
 - The version number is the maintainer's.
 - **devflow releases without a candidate** (2026-10-28): a `Release X.Y.Z` commit on `develop` that changes both version files, `main` fast-forwarded to it, which then gets the `vX.Y.Z` tag, and a GitHub release with notes, done by hand as the plan's release step. Don't run `/devflow-release:release` here: its runbook always cuts a candidate.
 - **Work lands on `develop`; `main` moves only at a release** (2026-11-19): every coding session commits and pushes to `develop`; `main`, what users install, moves only at a release, by a fast-forward to the `Release X.Y.Z` commit, which then gets the `vX.Y.Z` tag; evals run from a checkout frozen at one `develop` commit.
-- **The status file, plans, archive and prompt book stay local** (2026-10-28): `docs/STATUS.md`, `docs/plans/`, `docs/archive/` and `docs/PROMPTS.md` are gitignored. The project manager saves them and commits nothing; coding sessions never stage them.
+- **The status file, plans and archive stay local** (2026-10-28; the prompt book, `docs/PROMPTS.md`, is committed since 2026-12-05): `docs/STATUS.md`, `docs/plans/` and `docs/archive/` are gitignored. The project manager saves them and commits nothing; coding sessions never stage them.
 - Every escaped bug adds its check.
 - Coding sessions: one fresh conversation per plan step.
