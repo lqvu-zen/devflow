@@ -9,6 +9,7 @@ Paste-ready prompts for running <Project> with the devflow team. Replace anythin
 | Project manager | Sonnet | `/devflow:manage-project`: status, issues, decisions, plan steps |
 | Coding | Sonnet | one plan step per fresh tab |
 | Planning | Opus, medium effort | a whole release plan, a big design question |
+| Brainstorm | Sonnet | an idea not yet thought through; its three voices run on the board's `brainstorm.voices` entry |
 
 Open a new tab for each session. Switch the model from the model picker under the prompt box.
 
@@ -70,6 +71,11 @@ a new release plan.
 I want {feature, in a sentence or two}. Is it worth it, and does it belong
 in the current release or the next? Give me your recommendation, then add it
 as a plan step once I agree.
+```
+
+**An idea not yet thought through:**
+```
+/devflow:brainstorm {the idea, in your words}. Why I want it: {why, if you know}.
 ```
 
 **Check GitHub issues:**

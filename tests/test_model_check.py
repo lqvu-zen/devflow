@@ -528,6 +528,7 @@ class TestBoard(BoardFixture):
             "planner": ["opus", "high", "pin"],
             "tester": ["sonnet", "medium", "board"],
             "manage-project.readers": ["sonnet", "-", "default"],
+            "brainstorm.voices": ["opus", "medium", "default"],
         }
         for key, cells in expected.items():
             self.assertEqual(table[key][1:4], cells, key)
@@ -556,6 +557,7 @@ class TestBoard(BoardFixture):
         self.assertEqual(table["designer.diagnosis"][4], "nothing")
         self.assertEqual(table["implementer.escalate"][4], 'model: "opus", effort: "high"')
         self.assertEqual(table["manage-project.readers"][4], 'model: "sonnet"')
+        self.assertEqual(table["brainstorm.voices"][4], 'model: "opus", effort: "medium"')
         for key in ("locator", "implementer", "reviewer", "planner", "tester"):
             self.assertEqual(table[key][4], "nothing", key)
         self.assertEqual(table["orchestrator"][4], "session model, set with /model; this session's model was not read")
@@ -566,6 +568,22 @@ class TestBoard(BoardFixture):
         self.assertEqual(code, 0, output)
         self.assertIn("ignored: secretary.readers: unknown key", output)
         self.assertEqual(board_table(output)["manage-project.readers"][1:4], ["sonnet", "-", "default"])
+
+    def test_a_board_moves_the_voices(self):
+        self.write_board({"brainstorm.voices": "Sonnet"})
+        code, output = self.board()
+        table = board_table(output)
+        self.assertEqual(code, 0, output)
+        self.assertEqual(table["brainstorm.voices"][1:4], ["sonnet", "medium", "board"])
+        self.assertEqual(table["brainstorm.voices"][4], 'model: "sonnet", effort: "medium"')
+
+    def test_the_voices_row_ignores_a_bad_value(self):
+        self.write_board({"brainstorm.voices": "Opus, huge"})
+        code, output = self.board()
+        self.assertEqual(code, 0, output)
+        self.assertTrue(any(line.startswith("ignored: brainstorm.voices: ") and "unknown effort" in line
+                            for line in output.splitlines()), output)
+        self.assertEqual(board_table(output)["brainstorm.voices"][1:4], ["opus", "medium", "default"])
 
     def test_the_orchestrator_names_the_session_model(self):
         folder = self.root / session_extract.folder_names(str(self.project.resolve()))[0]

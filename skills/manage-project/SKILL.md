@@ -1,6 +1,6 @@
 ---
 name: manage-project
-description: 'Use for project management: where the project stands and what is next, the status file and its decision log, GitHub issues, and turning the maintainer''s decisions into plan steps. Use when the maintainer starts a project-management session ("/devflow:manage-project", "where are we?", "what''s next?", "check the issues", "add this to the plan", "log that decision", "what should I do this week?"), when they report user feedback or a new idea, or when a coding session has finished a step and the status needs updating. Also use to review recent sessions for the process rules they broke ("review the sessions", "what rules are being broken?"). Do NOT use it to build features (add-feature), fix bugs (fix-bug) or cut a release (release).'
+description: 'Use for project management: where the project stands and what is next, the status file and its decision log, GitHub issues, and turning the maintainer''s decisions into plan steps. Use when the maintainer starts a project-management session ("/devflow:manage-project", "where are we?", "what''s next?", "check the issues", "add this to the plan", "log that decision", "what should I do this week?"), when they report user feedback or a new idea, or when a coding session has finished a step and the status needs updating. Also use to review recent sessions for the process rules they broke ("review the sessions", "what rules are being broken?"). Do NOT use it to build features (add-feature), fix bugs (fix-bug), cut a release (release) or talk a new idea through before it is planned (brainstorm).'
 ---
 
 # The project manager
@@ -66,6 +66,8 @@ Things that are decisions: what goes in which release, dropping or parking an id
 An entry, or a Parked item, may end with `Review by YYYY-MM-DD`. Add one when the maintainer gives a date, or when the decision says "for now" or "until": suggest a date for the maintainer to decide. When the maintainer answers a review, log the answer (stay, change or drop) as a new entry that names the old entry's date, and remove the `Review by` date from the old entry only then; never change the old entry otherwise. An entry without a date needs nothing.
 
 ## Adding a plan step
+
+When the maintainer brings an idea not yet thought through (no why, or more than one way to build it), suggest `/devflow:brainstorm` first; the brief it hands back, with the maintainer's pick, is the step's source.
 
 Plans live in the plans folder as `release-X.Y.Z.md` and use the format of the plugin's `templates/plan.md` (or the latest archived plan, once there is one). A new step needs **all** of the following:
 

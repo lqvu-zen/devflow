@@ -1,11 +1,12 @@
 {
   "every_behaviour_case": ["hooks/"],
   "hook_files": {
-    "hooks/devflow_store.py": ["add-feature", "fix-bug", "manage-project", "next-step", "release", "run-evals", "run-plan", "setup"],
-    "hooks/guard.py": ["add-feature", "fix-bug", "manage-project", "next-step", "release", "setup"],
-    "hooks/session_start.py": ["add-feature", "fix-bug", "manage-project", "next-step", "release", "run-evals", "run-plan", "setup"]
+    "hooks/devflow_store.py": ["add-feature", "brainstorm", "fix-bug", "manage-project", "next-step", "release", "run-evals", "run-plan", "setup"],
+    "hooks/guard.py": ["add-feature", "brainstorm", "fix-bug", "manage-project", "next-step", "release", "setup"],
+    "hooks/session_start.py": ["add-feature", "brainstorm", "fix-bug", "manage-project", "next-step", "release", "run-evals", "run-plan", "setup"]
   },
   "skills": {
+    "brainstorm": ["skills/brainstorm/", "tools/model_check.py"],
     "add-feature": ["skills/add-feature/", "skills/next-step/SKILL.md", "references/parts.md", "references/red-ci.md", "references/ui/core.md", "references/ui/build.md", "references/ui/motion.md", "agents/locator.md", "agents/designer.md", "agents/implementer.md", "agents/reviewer.md", "tools/model_check.py", "tools/review_diff.py", "tools/plan_runner.py"],
     "fix-bug": ["skills/fix-bug/", "skills/add-feature/SKILL.md", "skills/next-step/SKILL.md", "references/parts.md", "references/red-ci.md", "references/ui/core.md", "references/ui/motion.md", "agents/locator.md", "agents/designer.md", "agents/implementer.md", "agents/reviewer.md", "tools/model_check.py", "tools/review_diff.py", "tools/plan_runner.py"],
     "release": ["plugins/devflow-release/", "skills/add-feature/SKILL.md", "skills/fix-bug/SKILL.md", "references/parts.md", "references/red-ci.md", "agents/reviewer.md", "tools/model_check.py", "tools/review_diff.py"],
@@ -39,6 +40,10 @@
     "run-plan-4-near-miss": "next-step",
     "run-plan-5-near-miss": "next-step",
     "run-plan-6-near-miss": "manage-project",
-    "setup-2-near-miss": "manage-project"
+    "setup-2-near-miss": "manage-project",
+    "brainstorm-4-near-miss": "manage-project",
+    "brainstorm-5-near-miss": "add-feature",
+    "manage-project-7-near-miss": "brainstorm",
+    "add-feature-7-near-miss": "brainstorm"
   }
 }

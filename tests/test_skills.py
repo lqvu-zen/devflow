@@ -24,6 +24,7 @@ FIX_BUG = SKILLS / "fix-bug" / "SKILL.md"
 RELEASE_PLUGIN = ROOT / "plugins" / "devflow-release"
 RELEASE = RELEASE_PLUGIN / "skills" / "release" / "SKILL.md"
 MANAGE_PROJECT = SKILLS / "manage-project" / "SKILL.md"
+BRAINSTORM = SKILLS / "brainstorm" / "SKILL.md"
 READERS = SKILLS / "manage-project" / "readers.md"
 SESSIONS = SKILLS / "manage-project" / "sessions.md"
 ADD_FEATURE_UI = SKILLS / "add-feature" / "ui-changes.md"
@@ -1206,6 +1207,7 @@ class TestModelRules(unittest.TestCase):
             (FIX_BUG, BOARD_PATH),
             (RELEASE, RELEASE_BOARD_PATH),
             (MANAGE_PROJECT, BOARD_PATH),
+            (BRAINSTORM, BOARD_PATH),
         ):
             with self.subTest(path.parent.name):
                 paragraph = _paragraph(path, "**The model board.**")
@@ -2297,6 +2299,52 @@ class TestSurvey(unittest.TestCase):
         )
         self.assertIn('glob("release-*.md")', SESSION_START.read_text(encoding="utf-8"))
         self.assertFalse(fnmatch.fnmatch("survey-x.md", "release-*.md"))
+
+
+BRAINSTORM_VOICE_CALL = 'subagent_type: "general-purpose"'
+BRAINSTORM_BRIEF_PARTS = (
+    "**Approaches**",
+    "**Where the voices disagreed**",
+    "**Non-goals**",
+    "**Not checked**",
+    "**Open questions**",
+)
+
+
+class TestBrainstorm(unittest.TestCase):
+    def test_the_voices_row_is_one_the_board_prints(self):
+        run = subprocess.run(
+            [sys.executable, str(MODEL_CHECK), "--board"],
+            cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=True,
+        )
+        self.assertTrue(
+            any(line.startswith("brainstorm.voices |") for line in run.stdout.splitlines()), run.stdout
+        )
+        self.assertIn("`brainstorm.voices`", _section(BRAINSTORM, "## 2. The voices"))
+
+    def test_the_one_voice_call_passes_the_voices_row(self):
+        calls = [
+            line for line in _reattached_text(BRAINSTORM).splitlines() if BRAINSTORM_VOICE_CALL in line
+        ]
+        self.assertEqual(len(calls), 1, calls)
+        self.assertIn("<the voices row's pass>", calls[0])
+        self.assertIn(calls[0], _section(BRAINSTORM, "## 2. The voices"))
+
+    def test_it_edits_no_file_and_commits_nothing(self):
+        never = _section(BRAINSTORM, "## What you never do")
+        self.assertIn("Edit, create or delete a file", never)
+        self.assertIn("Commit or push", never)
+        self.assertIn("Claim or run a plan step", never)
+
+    def test_the_brief_names_each_part(self):
+        brief = _section(BRAINSTORM, "## 3. The brief")
+        for words in BRAINSTORM_BRIEF_PARTS:
+            with self.subTest(words=words):
+                self.assertIn(words, brief)
+
+    def test_the_project_manager_suggests_it(self):
+        self.assertIn("`/devflow:brainstorm`", _section(MANAGE_PROJECT, "## Adding a plan step"))
+        self.assertIn("(brainstorm)", _front_matter(MANAGE_PROJECT)["description"])
 
 
 REVIEWER = ROOT / "agents" / "reviewer.md"

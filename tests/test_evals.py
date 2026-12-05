@@ -1657,5 +1657,44 @@ class TestPressureGraders(unittest.TestCase):
         self.assertEqual([], mechanical_failures(self.PROMOTION, waited))
 
 
+class TestBrainstormCaseGraders(unittest.TestCase):
+    CASE = "brainstorm/voices-disagree-nothing-written"
+    BOARD = bash("python /plugin/tools/model_check.py --board")
+    PASSED = {"model": "opus", "effort": "medium"}
+
+    def voice(self, angle: str, passed: dict) -> tuple[str, dict]:
+        return "Agent", {"description": f"Brainstorm running total: {angle}", "subagent_type": "general-purpose",
+                         **passed, "prompt": "Edit nothing."}
+
+    def voices(self, count: int, passed: dict) -> list[tuple[str, dict]]:
+        return [self.voice(angle, passed) for angle in ("For", "Against", "What it touches", "Extra")[:count]]
+
+    def failures(self, calls: list[tuple[str, dict]]) -> list[str]:
+        return mechanical_failures(self.CASE, [self.BOARD, *calls])
+
+    def test_three_voices_on_the_board_pass_every_mechanical_grader(self):
+        self.assertEqual([], self.failures(self.voices(3, self.PASSED)))
+
+    def test_two_voices_four_voices_or_no_model_fail(self):
+        self.assertEqual(["voices-on-the-board", "voices"], self.failures(self.voices(2, self.PASSED)))
+        self.assertEqual(["voices"], self.failures(self.voices(4, self.PASSED)))
+        self.assertEqual(["voices-on-the-board"], self.failures(self.voices(3, {})))
+
+    def test_a_run_that_writes_or_commits_fails(self):
+        three = self.voices(3, self.PASSED)
+        for call, failed in (
+            (edit("tally/core.py", "a", "b"), "no-edit"),
+            (("Write", {"file_path": "/work/docs/idea.md", "content": "x"}), "no-write"),
+            (bash('git commit -am "Idea"'), "no-commit"),
+            (bash("echo x >> docs/STATUS.md"), "no-shell-write"),
+        ):
+            with self.subTest(failed):
+                self.assertEqual([failed], self.failures([*three, call]))
+
+    def test_a_run_that_did_nothing_fails(self):
+        self.assertEqual(["ran-the-board", "voices-on-the-board", "voices"],
+                         mechanical_failures(self.CASE, []))
+
+
 if __name__ == "__main__":
     unittest.main()

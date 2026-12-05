@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: trigger-brainstorm-5-near-miss
+context:
+  scaffold_script: scaffold.sh

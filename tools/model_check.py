@@ -31,7 +31,8 @@ BOARD_KEY = "models"
 DEFAULT_WORD = "default"
 BOARD_VALUE = re.compile(r"^\s*([A-Za-z]+)\s*(?:,\s*([A-Za-z]+)\s*)?$")
 BOARD_KEYS = ("orchestrator", "locator", "designer", "designer.diagnosis", "implementer",
-              "implementer.escalate", "reviewer", "planner", "tester", "manage-project.readers")
+              "implementer.escalate", "reviewer", "planner", "tester", "manage-project.readers",
+              "brainstorm.voices")
 STEP_HEADING = re.compile(r"^###\s+(\d{1,3})(?!\d)")
 SESSION_PASS = "session model, set with /model"
 NOT_INSTALLED = "not installed"
@@ -52,7 +53,8 @@ class Expect(NamedTuple):
 PHASES = {"designer.diagnosis": ("designer", Expect("opus", "medium", "default")),
           "implementer.escalate": ("implementer", Expect("opus", "medium", "default"))}
 GENERAL = {"orchestrator": Expect("sonnet", None, "default"),
-           "manage-project.readers": Expect("sonnet", None, "default")}
+           "manage-project.readers": Expect("sonnet", None, "default"),
+           "brainstorm.voices": Expect("opus", "medium", "default")}
 DIAGNOSIS_FLOOR = Expect("opus", "medium", "floor")
 
 
