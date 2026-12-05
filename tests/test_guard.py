@@ -4,6 +4,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -489,6 +490,116 @@ class TestMinimalConfig(unittest.TestCase):
         config = {"guard": {"app": {"commands": ["tool"]}}}
         self.assertEqual(verdict("tool run", config=config).kind, "deny")
         self.assertEqual(verdict("tool --help", config=config).kind, "allow")
+
+
+CONTEXT_MODE_PREFIXES = ("mcp__plugin_context-mode_context-mode__", "mcp__context-mode__",
+                         "mcp__ctx__")
+
+
+def ctx(tool: str, payload: dict, managed=clean, config=RYOS, env=ENV, store=None,
+        prefix: str = CONTEXT_MODE_PREFIXES[0]):
+    return guard.decide(prefix + tool, payload, env, managed, config, store=store)
+
+
+class TestContextModeTools(unittest.TestCase):
+    def test_shell_code_gets_the_bash_verdict(self):
+        cases = (('echo x > "$APPDATA/RYOS/settings.json"', clean, "deny"),
+                 ("cat ~/ryos-keys/ryos-release.pem", clean, "deny"),
+                 ("git checkout -- docs/STATUS.md", dirty, "deny"),
+                 ("ls", clean, "allow"))
+        for prefix in CONTEXT_MODE_PREFIXES:
+            for language in ("shell", "bash", " Bash ", "sh"):
+                for code, managed, kind in cases:
+                    with self.subTest(prefix=prefix, language=language, code=code):
+                        result = ctx("ctx_execute", {"language": language, "code": code},
+                                     managed=managed, prefix=prefix)
+                        self.assertEqual(result.kind, kind)
+                        self.assertEqual(result, verdict(code, managed=managed))
+
+    def test_powershell_code_gets_the_powershell_verdict(self):
+        code = r"Get-ChildItem $env:USERPROFILE\ryos-keys"
+        for language in ("powershell", "pwsh"):
+            result = ctx("ctx_execute", {"language": language, "code": code})
+            self.assertEqual(result.kind, "deny")
+            self.assertEqual(result, verdict(code, "PowerShell"))
+
+    def test_code_the_guard_cannot_read_asks(self):
+        for language in ("python", "javascript", "typescript", "fish"):
+            result = ctx("ctx_execute", {"language": language, "code": "print(1)"})
+            self.assertEqual(result.kind, "ask", language)
+            self.assertIn("not checked", result.reason)
+            self.assertIn(language, result.reason)
+
+    def test_code_or_language_that_is_not_a_string_asks(self):
+        for payload in ({"language": "shell", "code": ["ls"]}, {"language": 1, "code": "ls"},
+                        {"code": "ls"}, {"language": "shell", "code": "ls", "file": 3}):
+            result = ctx("ctx_execute", payload)
+            self.assertEqual(result.kind, "ask", payload)
+            self.assertIn("not checked", result.reason)
+
+    def test_the_file_field(self):
+        data = "C:/Users/Tester/AppData/Roaming/RYOS/scripts.db"
+        self.assertEqual(ctx("ctx_execute", {"language": "shell", "code": "ls",
+                                             "file": "~/ryos-keys/ryos-release.pem"}).kind,
+                         "deny")
+        self.assertEqual(ctx("ctx_execute", {"language": "shell", "code": 'rm "$CTX_FILE"',
+                                             "file": data}).kind, "deny")
+        self.assertEqual(ctx("ctx_execute", {"language": "shell", "code": 'cat "$CTX_FILE"',
+                                             "file": data}).kind, "allow")
+
+    def test_a_batch_is_judged_command_by_command(self):
+        self.assertEqual(ctx("ctx_batch", {"commands": ["ls", "cat ~/ryos-keys/a.pem"]}).kind,
+                         "deny")
+        self.assertEqual(ctx("ctx_batch", {"commands": ["ls", "git status"],
+                                           "queries": ["x"]}).kind, "allow")
+        for commands in (["ls", 42], [], None, "ls", [{"label": "a", "command": "ls"}]):
+            result = ctx("ctx_batch", {"commands": commands})
+            self.assertEqual(result.kind, "ask", commands)
+            self.assertIn("not checked", result.reason)
+
+    def test_a_batch_command_starts_with_fresh_variables_and_folder(self):
+        result = ctx("ctx_batch", {"commands": ["cd ~/AppData/Roaming/RYOS", "rm -rf logs"]})
+        self.assertEqual(result.kind, "allow")
+        self.assertEqual(ctx("ctx_batch", {"commands": [
+            "cd ~/AppData/Roaming/RYOS && rm -rf logs"]}).kind, "deny")
+
+    def test_index_checks_its_path(self):
+        self.assertEqual(ctx("ctx_index", {"path": "~/ryos-keys/ryos-release.pem"}).kind, "deny")
+        self.assertEqual(ctx("ctx_index", {"path": "C:/Users/Tester/AppData/Roaming/RYOS"}).kind,
+                         "allow")
+        self.assertEqual(ctx("ctx_index", {"content": "cat x.pem", "source": "notes"}).kind,
+                         "allow")
+        self.assertEqual(ctx("ctx_index", {"url": "https://example.com"}).kind, "allow")
+        self.assertEqual(ctx("ctx_index", {"path": ["a"]}).kind, "ask")
+
+    def test_an_unknown_key_or_tool_asks(self):
+        result = ctx("ctx_execute", {"language": "shell", "code": "ls", "cwd": "/"})
+        self.assertEqual(result.kind, "ask")
+        self.assertIn("cwd", result.reason)
+        self.assertIn("not checked", result.reason)
+        result = guard.decide("mcp__context-mode__ctx_execute_file",
+                              {"path": "a.py", "language": "python", "code": "print(1)"},
+                              ENV, clean, RYOS)
+        self.assertEqual(result.kind, "ask")
+        self.assertIn("not checked", result.reason)
+
+    def test_its_own_tools_and_other_mcp_tools_are_allowed(self):
+        for tool in ("ctx_search", "ctx_resume", "ctx_stats", "ctx_doctor", "ctx_upgrade",
+                     "ctx_purge"):
+            self.assertEqual(ctx(tool, {"queries": ["x"], "anything": 1}), guard.ALLOW, tool)
+        self.assertEqual(guard.decide("mcp__github__create_issue", {"command": "cat x.pem"},
+                                      ENV, clean, RYOS), guard.ALLOW)
+
+    def test_other_configs_and_a_linked_store(self):
+        self.assertEqual(ctx("ctx_execute", {"language": "bash",
+                                             "code": "rm -rf ~/.local/share/notes"},
+                             config=NOTES, env=LINUX_ENV).kind, "deny")
+        result = ctx("ctx_batch", {"commands": ["ls", "rm -rf ~/.devflow/projects/ryos/docs/plans"]},
+                     env=STORE_ENV, store=STORE)
+        self.assertEqual(result.kind, "deny")
+        self.assertIn("devflow store", result.reason)
+        self.assertEqual(ctx("ctx_execute", {"language": "shell", "code": "cat x.pem"},
+                             config={}).kind, "deny")
 
 
 BASH_STORE_REACHES = {
@@ -1056,7 +1167,22 @@ class TestGuardHookCommand(unittest.TestCase):
     def test_the_matcher_covers_the_read_tools(self):
         for tool in ("Bash", "PowerShell", "Write", "Edit", "MultiEdit", "NotebookEdit",
                      "Read", "Grep", "Glob"):
-            self.assertIn(tool, self.matcher.split("|"))
+            self.assertTrue(re.search(self.matcher, tool), tool)
+        for tool in ("TodoWrite", "mcp__x__ReadFile"):
+            self.assertFalse(re.search(self.matcher, tool), tool)
+
+    def test_the_matcher_covers_context_mode(self):
+        for prefix in CONTEXT_MODE_PREFIXES:
+            for tool in ("ctx_execute", "ctx_batch", "ctx_index", "ctx_search"):
+                self.assertTrue(re.search(self.matcher, prefix + tool), prefix + tool)
+        self.assertFalse(re.search(self.matcher, "mcp__github__create_issue"))
+
+    def test_a_context_mode_refusal_exits_2(self):
+        result = self.run_command(ROOT, {
+            "tool_name": "mcp__plugin_context-mode_context-mode__ctx_execute",
+            "tool_input": {"language": "shell", "code": "uv run ryos list"}})
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("APPDATA", result.stderr)
 
     def test_a_guard_that_cannot_start_asks(self):
         broken = self.base / "plugin"

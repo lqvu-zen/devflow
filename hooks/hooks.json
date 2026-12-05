@@ -1,9 +1,9 @@
 {
-  "description": "devflow guard (refuses writes to real data, touching or reading secrets and reverting uncommitted status and plan edits; asks before release and forced-push commands) and the session-start summary (branch, uncommitted files, CI on HEAD, the plan's next open step). Both do nothing in a project without a devflow config: `.claude/devflow.json` in the repo, or a `devflow-store` pointer in git's common dir naming a store outside the clone.",
+  "description": "devflow guard (refuses writes to real data, touching or reading secrets and reverting uncommitted status and plan edits; asks before release and forced-push commands), on the shell and file tools and context-mode's MCP tools that run code or read files, and the session-start summary (branch, uncommitted files, CI on HEAD, the plan's next open step). Both do nothing in a project without a devflow config: `.claude/devflow.json` in the repo, or a `devflow-store` pointer in git's common dir naming a store outside the clone.",
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|Read|Grep|Glob",
+        "matcher": "^(Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|Read|Grep|Glob|mcp__.+__ctx_[A-Za-z0-9_]+)$",
         "hooks": [
           {
             "type": "command",

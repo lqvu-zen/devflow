@@ -5,7 +5,7 @@ The guard judges every Bash and PowerShell call before it runs, so it has to see
 ## Flow
 
 1. [`main`](../../hooks/guard.py) reads the hook's JSON, finds the config through [`find`](../../hooks/devflow_store.py) (no config: exit 0, nothing judged), and calls [`decide`](../../hooks/guard.py) with the linked store, if any. Any exception on the way becomes an `ask` ("not checked"), never an allow.
-2. [`decide`](../../hooks/guard.py) builds the [`Rules`](../../hooks/guard.py) once with [`rules_from`](../../hooks/guard.py) and sends shell tools to [`command_verdict`](../../hooks/guard.py) (Bash as `bash`, PowerShell as `powershell`) and file tools to [`file_verdict`](../../hooks/guard.py) (Read, Grep and Glob with `reading=True`, which only checks secrets; a write to a store's `.claude/devflow.json`, its path normalised first, asks, and the store's other files are allowed).
+2. [`decide`](../../hooks/guard.py) builds the [`Rules`](../../hooks/guard.py) once with [`rules_from`](../../hooks/guard.py) and sends shell tools to [`command_verdict`](../../hooks/guard.py) (Bash as `bash`, PowerShell as `powershell`) and file tools to [`file_verdict`](../../hooks/guard.py) (Read, Grep and Glob with `reading=True`, which only checks secrets; a write to a store's `.claude/devflow.json`, its path normalised first, asks, and the store's other files are allowed). A tool named `mcp__<server>__ctx_<name>` (context-mode's MCP tools, [`CONTEXT_MODE_TOOL`](../../hooks/guard.py)) goes to [`context_mode_verdict`](../../hooks/guard.py): a key outside the tool's set in [`CONTEXT_MODE_KEYS`](../../hooks/guard.py) asks; `ctx_execute` code in a language [`SCRIPT_SHELLS`](../../hooks/guard.py) names goes to `command_verdict` in that shell, with its `file` checked by `file_verdict(reading=True)` and preset as `$CTX_FILE`, and any other language asks; each `ctx_batch` command goes to `command_verdict` as `bash` on its own (fresh variables and folder), first deny winning; `ctx_index`'s path goes to `file_verdict(reading=True)`; the tools in [`CONTEXT_MODE_OWN`](../../hooks/guard.py) are allowed and any other `ctx_*` asks. Any other tool name is allowed.
 3. [`segments`](../../hooks/guard.py) cuts the command into [`Segment`](../../hooks/guard.py)s:
    - [`_split`](../../hooks/guard.py) walks the text once, tracking quotes and the shell's escape character ([`_escape_char`](../../hooks/guard.py)), and cuts at newlines, `;`, `&&`, `||`, `|` (marking the next piece `piped`) and a lone `&`. A bash heredoc's delimiter is found by [`_heredoc_delimiter`](../../hooks/guard.py); its body lines are consumed and kept as the segment's `body`, so they are never parsed as commands.
    - [`parse_words`](../../hooks/guard.py) turns a piece into words and redirect targets, removing quotes the way the shell would.
@@ -30,6 +30,12 @@ Adding a wrapper command, or a shell construct the splitter must see through:
 1. Extend [`_strip_wrappers`](../../hooks/guard.py) for a launcher, [`_inner_command`](../../hooks/guard.py) for a nested shell, or [`_split`](../../hooks/guard.py) / [`parse_words`](../../hooks/guard.py) for syntax.
 2. Add a refusal case to `TestGuardRefuses` that only the change makes pass (for example, writing real data through the new wrapper), and an allow case to `TestGuardAllows` that shows ordinary use still goes through.
 
+Adding an MCP tool that runs code:
+
+1. Widen the PreToolUse matcher in `hooks/hooks.json` (an anchored regular expression; keep `Write` from matching `TodoWrite`) and leave the gate command as it is.
+2. In [`decide`](../../hooks/guard.py), match the tool's name and judge each field that holds code or a path: shell code through [`command_verdict`](../../hooks/guard.py), a path through [`file_verdict`](../../hooks/guard.py). A field the guard cannot read (another language, an unknown key, a wrong type) asks "not checked"; never allow it.
+3. Test that each verdict equals the `Bash` or `PowerShell` verdict for the same command, that unreadable code asks, and, in `TestGuardHookCommand`, that the matcher covers the tool's name forms and not an unrelated tool; add its row to `docs/BEHAVIOUR.md`.
+
 Adding a rule:
 
 1. Read its config in [`rules_from`](../../hooks/guard.py) and add the field to [`Rules`](../../hooks/guard.py), with a default that keeps a config without the key working (`TestMinimalConfig`).
@@ -46,4 +52,4 @@ Adding a rule:
 
 ## Flagged / unverified
 
-- None.
+- Whether Claude Code anchors a regex matcher itself, and whether older context-mode versions used other tool names than `mcp__plugin_context-mode_context-mode__ctx_*` or `mcp__<server>__ctx_*`, is not checked: the matcher is anchored explicitly, and the names come from context-mode 2.2.7 (`d4da3c7`). One real context-mode call in a devflow project has not yet confirmed the hook starts under this matcher.

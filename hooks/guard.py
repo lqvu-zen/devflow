@@ -146,6 +146,17 @@ REF_NAMES = ("APPDATA", "LOCALAPPDATA", "USERPROFILE", "HOME", "XDG_DATA_HOME",
              "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "TMPDIR", "TEMP", "TMP")
 WINDOWS_ALIASES = {"APPDATA": "AppData/Roaming", "LOCALAPPDATA": "AppData/Local"}
 READ_TOOLS = frozenset({"Read", "Grep", "Glob"})
+CONTEXT_MODE_TOOL = re.compile(r"^mcp__.+__(ctx_\w+)$")
+SCRIPT_SHELLS = {"shell": "bash", "sh": "bash", "bash": "bash", "zsh": "bash", "dash": "bash",
+                 "ksh": "bash", "powershell": "powershell", "pwsh": "powershell"}
+CONTEXT_MODE_KEYS = {
+    "ctx_execute": frozenset({"language", "code", "file", "intent", "timeoutMs", "background",
+                              "summary"}),
+    "ctx_batch": frozenset({"commands", "queries"}),
+    "ctx_index": frozenset({"path", "content", "url", "source"}),
+}
+CONTEXT_MODE_OWN = frozenset({"ctx_search", "ctx_resume", "ctx_stats", "ctx_doctor",
+                              "ctx_upgrade", "ctx_purge"})
 NEVER = re.compile(r"(?!x)x")
 
 _DRIVE = re.compile(r"(?<![\w.:/~$-])/([a-z])(?=/|$|[\s\"'`;|&)])")
@@ -1433,8 +1444,9 @@ def _segment_verdict(segment: Segment, rules: Rules, assigned: dict[str, str],
 
 
 def command_verdict(command: str, shell: str, rules: Rules,
-                    managed_dirty: Callable[[], list[str]]) -> Verdict:
-    assigned: dict[str, str] = {}
+                    managed_dirty: Callable[[], list[str]],
+                    preset: Mapping[str, str] | None = None) -> Verdict:
+    assigned: dict[str, str] = {name.upper(): value for name, value in (preset or {}).items()}
     location = Location(rules.places.project)
     tainted = ""
     asked: Verdict | None = None
@@ -1476,6 +1488,63 @@ def file_verdict(path: str, rules: Rules, reading: bool = False) -> Verdict:
     return ALLOW
 
 
+def context_mode_verdict(tool_name: str, tool: str, tool_input: Mapping, rules: Rules,
+                         managed_dirty: Callable[[], list[str]]) -> Verdict:
+    if tool in CONTEXT_MODE_OWN:
+        return ALLOW
+    known = CONTEXT_MODE_KEYS.get(tool)
+    if known is None:
+        return Verdict("ask", f"guard.py asks: {tool_name} is a context-mode tool the guard does "
+                              "not know -- not checked")
+    unknown = sorted(str(key) for key in tool_input if key not in known)
+    if unknown:
+        return Verdict("ask", f"guard.py asks: {tool_name} was given {', '.join(unknown)}, which "
+                              "the guard does not know -- not checked")
+    if tool == "ctx_index":
+        path = tool_input.get("path")
+        if path is None:
+            return ALLOW
+        if not isinstance(path, str):
+            return Verdict("ask", f"guard.py asks: {tool_name}'s path is not a string -- not "
+                                  "checked")
+        return file_verdict(path, rules, reading=True) if path else ALLOW
+    if tool == "ctx_batch":
+        commands = tool_input.get("commands")
+        if not isinstance(commands, list) or not commands \
+                or not all(isinstance(command, str) for command in commands):
+            return Verdict("ask", f"guard.py asks: {tool_name}'s commands are not a list of "
+                                  "command strings -- not checked")
+        asked: Verdict | None = None
+        for command in commands:
+            result = command_verdict(command, "bash", rules, managed_dirty)
+            if result.kind == "deny":
+                return result
+            if result.kind == "ask" and asked is None:
+                asked = result
+        return asked or ALLOW
+    language = tool_input.get("language")
+    code = tool_input.get("code")
+    if not isinstance(language, str) or not isinstance(code, str):
+        return Verdict("ask", f"guard.py asks: {tool_name}'s language or code is not a string "
+                              "-- not checked")
+    preset: dict[str, str] = {}
+    file = tool_input.get("file")
+    if file is not None:
+        if not isinstance(file, str):
+            return Verdict("ask", f"guard.py asks: {tool_name}'s file is not a string -- not "
+                                  "checked")
+        if file:
+            result = file_verdict(file, rules, reading=True)
+            if result.kind != "allow":
+                return result
+            preset["CTX_FILE"] = file
+    shell = SCRIPT_SHELLS.get(language.strip().lower())
+    if shell is None:
+        return Verdict("ask", f"guard.py asks: {tool_name} runs `{language}` code, which the "
+                              "guard cannot read -- not checked")
+    return command_verdict(code, shell, rules, managed_dirty, preset)
+
+
 def decide(tool_name: str, tool_input: Mapping, env: Mapping[str, str],
            managed_dirty: Callable[[], list[str]], config: Mapping[str, Any],
            store: str | Path | None = None) -> Verdict:
@@ -1496,6 +1565,10 @@ def decide(tool_name: str, tool_input: Mapping, env: Mapping[str, str],
     if tool_name in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
         path = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
         return file_verdict(path, rules)
+    context_mode = CONTEXT_MODE_TOOL.match(tool_name)
+    if context_mode:
+        return context_mode_verdict(tool_name, context_mode.group(1), tool_input, rules,
+                                    managed_dirty)
     return ALLOW
 
 
