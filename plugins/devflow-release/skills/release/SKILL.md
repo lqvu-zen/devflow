@@ -31,6 +31,8 @@ Read **`.claude/devflow.md`** first, above all its **Release** and **Try it** se
 
 If `.claude/devflow.md` has no **Release** section, stop and ask the maintainer to fill it in (or run `/devflow:setup`); don't improvise a release.
 
+**Project skills.** When `.claude/devflow.md` has a **Project skills** section, read `<base>/references/project-skills.md` before A6 and follow it: each phase's line goes into that phase's brief.
+
 If you're somewhere the artifacts can't be built or checked (the wrong OS, no display the build needs, no `gh` login), say so plainly and stop; do not fake a release.
 
 ## Version scheme
@@ -180,7 +182,7 @@ with the approved notes and every section **Notes** lists.
 
 ### B6. After the release
 
-Do everything **After** lists (clear build folders, so a stale build is never checked or attached next time; add a fixture for a new schema; and so on).
+Do everything **After** lists (clear build folders, so a stale build is never checked or attached next time; add a fixture for a new schema; and so on). Then run the skills on **Project skills**' Release line as `<base>/references/project-skills.md` says.
 
 ### B7. Archive the plan, only if it is complete
 

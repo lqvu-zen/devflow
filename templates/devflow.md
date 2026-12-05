@@ -60,6 +60,17 @@ How to see a change working, safely:
 - <environment variables that turn off notifications, telemetry, registry writes>
 - Never against the real data in <path>.
 
+## Project skills
+
+The skills each devflow phase runs besides its own: this project's (in `.claude/skills/`, named `<name>`) and installed plugins' (named `<plugin>:<name>`), each by the name the Skill tool takes, with what it is for. Each phase's line is pasted into that phase's brief and the agent runs the skills it names; `none` adds nothing. A skill never overrides the brief, the agent's own instructions or **Edit bounds**.
+
+- **Locate:** <none | `<name>`: what it is for, and when in the phase to run it>
+- **Design:** <none | ...>
+- **Implement:** <none | ...>
+- **Review:** <none | ...>
+- **Test:** <none | ...> (the release tester, with `devflow-release`)
+- **Release:** <none | ...> (run by the release skill after publishing, each on the maintainer's yes)
+
 ## Design system
 
 Leave this section out if the project has no user interface.

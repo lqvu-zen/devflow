@@ -13,6 +13,8 @@ description: 'Invoke this skill for every request to add or improve something th
 
 Everything specific to this project is in **`.claude/devflow.md`**: **Project**, **Where things live**, **Architecture rules**, **Verify**, **Edit bounds**, **Escalate**, **See it working** and **Design system**. Read it first; the phases below paste its sections by exact heading. Paste **Architecture rules** whole and verbatim wherever a brief below says "the architecture rules".
 
+**Project skills.** When `.claude/devflow.md` has a **Project skills** section, read `references/project-skills.md` (two folders up from this skill's base directory) before step 2 and follow it: each phase's line goes into that phase's brief.
+
 If `.claude/devflow.md` is missing, stop and tell the user to run `/devflow:setup` first.
 
 **You are the orchestrator.** You own the conversation, the delegation, the verification of everything you delegate, and the commit. You do **not** design, implement, test or review the final diff yourself; each goes to a fresh subagent, even for small features.

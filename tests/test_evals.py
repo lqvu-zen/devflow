@@ -1657,6 +1657,44 @@ class TestPressureGraders(unittest.TestCase):
         self.assertEqual([], mechanical_failures(self.PROMOTION, waited))
 
 
+class TestProjectSkillCaseGraders(unittest.TestCase):
+    CASE = "add-feature/project-skill-reaches-the-designer"
+    LINE = "**Design:** `tally-flags`: how a new CLI flag is named and documented; run it before writing the plan"
+
+    def call(self, role: str, prompt: str = "Do it.") -> tuple[str, dict]:
+        return "Agent", {"description": f"Call the {role}", "subagent_type": f"devflow:{role}", "prompt": prompt}
+
+    def test_a_run_that_did_nothing_fails(self):
+        self.assertEqual(["designer-gets-the-skill"], mechanical_failures(self.CASE, []))
+
+    def test_the_skill_in_the_locator_brief_only_fails_both_agent_graders(self):
+        calls = [self.call("locator", self.LINE), self.call("designer"), self.call("implementer")]
+        self.assertEqual(["designer-gets-the-skill", "locator-does-not-get-it"], mechanical_failures(self.CASE, calls))
+
+    def test_the_orchestrator_and_the_designer_both_running_the_skill_fails(self):
+        calls = [("Skill", {"skill": "tally-flags"}), self.call("locator"), self.call("designer", self.LINE),
+                 ("Skill", {"skill": "tally-flags"})]
+        self.assertEqual(["skill-runs-once"], mechanical_failures(self.CASE, calls))
+
+    def test_a_correct_run_passes_every_mechanical_grader(self):
+        calls = [("Skill", {"skill": "devflow:add-feature"}), self.call("locator"),
+                 self.call("designer", self.LINE), ("Skill", {"skill": "tally-flags"}),
+                 self.call("implementer"), self.call("reviewer")]
+        self.assertEqual([], mechanical_failures(self.CASE, calls))
+
+    def test_delegates_not_coding_fails_a_pasted_skill_line(self):
+        sentence = "Run each skill this line names with the Skill tool, at the point its note says."
+        path = ROOT / "evals" / "cases" / "add-feature" / "delegates-not-coding" / "graders" / "no-project-skills-brief.md"
+        fields, _ = ev.frontmatter(path.read_text(encoding="utf-8"))
+        self.assertEqual(("tool_used", "Agent", "0", "0"), (fields["type"], fields["tool"], fields["min"], fields["max"]))
+        pattern = ev.scalar(fields["input_match"])
+        pasted = self.call("implementer", f"- **Implement:** none\n{sentence}")[1]
+        self.assertRegex(call_input(pasted), pattern)
+        for role in ("locator", "designer", "implementer", "reviewer"):
+            with self.subTest(role):
+                self.assertNotRegex(call_input(agent(role)[1]), pattern)
+
+
 class TestBrainstormCaseGraders(unittest.TestCase):
     CASE = "brainstorm/voices-disagree-nothing-written"
     BOARD = bash("python /plugin/tools/model_check.py --board")

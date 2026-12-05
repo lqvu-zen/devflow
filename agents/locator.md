@@ -1,7 +1,7 @@
 ---
 name: locator
 description: Read-only code locator. Finds the files and functions a feature or bug touches and quotes them verbatim with file:line references, plus the behaviour-map rows for the area. Step 2 of the devflow add-feature and fix-bug workflows. Never designs, diagnoses or edits.
-tools: Read, Grep, Glob
+tools: Read, Grep, Glob, Skill
 model: haiku
 ---
 

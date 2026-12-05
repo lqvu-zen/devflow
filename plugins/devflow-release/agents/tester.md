@@ -1,7 +1,7 @@
 ---
 name: tester
 description: Tests a release candidate's built artifacts the way a user would, around every change since the last release, on every surface the behaviour map lists. Read-only; follows the "Try it" section of .claude/devflow.md, on throwaway data only. Reports PASS/FAIL per flow. Step A6 of the devflow release skill.
-tools: Read, Grep, Glob, Bash
+tools: Read, Grep, Glob, Bash, Skill
 model: sonnet
 effort: medium
 ---

@@ -7,7 +7,7 @@ description: 'Use when the user wants to adopt devflow in a project or refresh i
 
 devflow's skills and agents know the method; this project's facts go in two files that you write here:
 
-- **`.claude/devflow.md`**, the profile, read by every skill and agent. Its headings are fixed: **Project**, **Where things live**, **Architecture rules**, **Verify**, **Edit bounds**, **Escalate**, **See it working**, **Design system**, **Release**, **Try it**, **Standing rules**.
+- **`.claude/devflow.md`**, the profile, read by every skill and agent. Its headings are fixed: **Project**, **Where things live**, **Architecture rules**, **Verify**, **Edit bounds**, **Escalate**, **See it working**, **Project skills**, **Design system**, **Release**, **Try it**, **Standing rules**.
 - **`.claude/devflow.json`**, the guard and CI config. The hooks act only in a project that has it.
 
 Templates for everything are in the plugin's `templates/` folder, two folders up from this skill's base directory. Copy their structure; fill them with this project's facts.
@@ -22,7 +22,7 @@ Check, and report in a few lines:
 
 - `.claude/devflow.md`, `.claude/devflow.json`: if they exist, this is a refresh. Read them, and change only what the maintainer asks for or what is now wrong. A refresh also runs the clash check in §3 on `CLAUDE.md` as it is now.
 - `docs/BEHAVIOUR.md`, `docs/DESIGN.md`, `docs/STATUS.md`, `docs/plans/`, `docs/archive/`: keep and reuse what exists.
-- `.claude/skills/`, `.claude/agents/`, `.claude/hooks/`, `.claude/settings.json`: a project with its own workflow skills, agents or guard hooks (as RYOS has) would run both. Say which overlap, and ask whether devflow replaces them here or the project keeps its own and devflow stays off (the plugin can be disabled per project in `.claude/settings.json`: `"enabledPlugins": {"devflow@devflow": false}`).
+- `.claude/skills/`, `.claude/agents/`, `.claude/hooks/`, `.claude/settings.json`, and the installed plugins' skills from this session's skill list (devflow's domain plugins included, the base `devflow` plugin's own skills left out): list each skill with what it is for and propose the devflow phase it serves (locate, design, implement, review, test, release) or none. If the project has its own skills, agents or hooks (as RYOS has), say which overlap devflow and ask one of three choices: **use devflow with them** (its skills go into **Project skills**), **devflow replaces them**, or **devflow off** (the plugin is disabled per project in `.claude/settings.json`: `"enabledPlugins": {"devflow@devflow": false}`). Ask it in §3's call, alongside the clashes; it doesn't count toward the four.
 - `CLAUDE.md`, `README.md`, `CONTRIBUTING.md`, architecture docs: read them, and the files `CLAUDE.md` imports with `@path`; most of the profile comes from here. Skip the devflow section of `CLAUDE.md` itself.
 
 ## 2. Read the codebase, narrowly
@@ -70,6 +70,7 @@ Draft each file and show it to the maintainer before writing it. Keep the drafts
    - **Architecture rules**: only rules the code or docs actually show, each with its *why*. Five true rules beat fifteen guesses. Always include "don't touch the version" and the comment rule the project follows.
      - Each clash settled as the project's rule wins, or both stay, gets one bullet here: the rule that applies, and for both, which applies when (for a fixed rule: outside devflow's skills, the project's line; inside `/devflow:add-feature`, `fix-bug` or `manage-project`, devflow's). End it `Settles CLAUDE.md: "<quoted line>".` (name the line's own file where it is another). Where it replaces the template's version or comment bullet, drop that bullet. The config change it needs goes into the `.claude/devflow.json` draft.
    - **Verify**: commands you ran and saw pass (run each once now). Say which ones you couldn't run.
+   - **Project skills**: the mapping the maintainer approved, one line per phase, `none` where nothing applies; with devflow replacing them, only installed plugin skills.
    - Leave **Release** and **Try it** out if the project doesn't ship releases; the `release` skill stops when they are missing.
 2. **`.claude/devflow.json`** from `templates/devflow.json`:
    - `name`, `maintainer`, `main_branch`, `status_file`, `plans_dir`;

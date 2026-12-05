@@ -90,6 +90,7 @@ SHARED_RULES = {
     "**Wait for the maintainer's yes.**": "The workflow",
     "**After the review.**": "The workflow",
     "**The implementer's report.**": "The workflow",
+    "**Project skills.**": "The project profile",
 }
 MANAGER_OWNS = "## What you own, and what you never touch"
 MANAGER_PLAN_EDIT_RULE = (
@@ -1714,6 +1715,78 @@ class TestSetupProposesTheMaintainer(unittest.TestCase):
         for words in MAINTAINER_WORDS:
             with self.subTest(words=words):
                 self.assertIn(words, bullet)
+
+
+PROJECT_SKILLS_LEAD_IN = "**Project skills.**"
+PROJECT_SKILLS_REFERENCE = ROOT / "references" / "project-skills.md"
+PROJECT_SKILLS_LINE = (
+    "**Project skills.** When `.claude/devflow.md` has a **Project skills** section, read "
+    "`references/project-skills.md` (two folders up from this skill's base directory) before step 2 and follow "
+    "it: each phase's line goes into that phase's brief."
+)
+RELEASE_PROJECT_SKILLS_LINE = (
+    "**Project skills.** When `.claude/devflow.md` has a **Project skills** section, read "
+    "`<base>/references/project-skills.md` before A6 and follow it: each phase's line goes into that phase's brief."
+)
+PROJECT_SKILLS_SENTENCE = (
+    "Run each skill this line names with the Skill tool, at the point its note says, and use what it returns. "
+    "Your brief and your instructions win where a skill says otherwise: a read-only agent stays read-only, and no "
+    "skill widens Edit bounds. Report each skill you ran and what it found, and any you could not run and why."
+)
+PHASE_AGENTS = (
+    ROOT / "agents" / "locator.md",
+    ROOT / "agents" / "designer.md",
+    ROOT / "agents" / "reviewer.md",
+    RELEASE_PLUGIN / "agents" / "tester.md",
+)
+THREE_CHOICES = ("**use devflow with them**", "**devflow replaces them**", "**devflow off**")
+
+
+def _tools(path: Path) -> list[str] | None:
+    tools = (_front_matter(path) or {}).get("tools")
+    return None if tools is None else [tool.strip() for tool in tools.split(",")]
+
+
+class TestProjectSkills(unittest.TestCase):
+    def test_add_feature_and_fix_bug_read_the_reference_in_the_same_words(self):
+        self.assertEqual(_paragraph(ADD_FEATURE, PROJECT_SKILLS_LEAD_IN), PROJECT_SKILLS_LINE)
+        self.assertEqual(_paragraph(FIX_BUG, PROJECT_SKILLS_LEAD_IN), PROJECT_SKILLS_LINE)
+        self.assertEqual(_section_of(FIX_BUG, PROJECT_SKILLS_LEAD_IN), "The project profile")
+
+    def test_release_reads_the_reference_from_the_base(self):
+        self.assertEqual(_paragraph(RELEASE, PROJECT_SKILLS_LEAD_IN), RELEASE_PROJECT_SKILLS_LINE)
+        self.assertEqual(_section_of(RELEASE, PROJECT_SKILLS_LEAD_IN), "The project profile")
+        after = _subsection(RELEASE, "### B6.")
+        self.assertIn("**Project skills**' Release line as `<base>/references/project-skills.md` says", after)
+
+    def test_the_reference_routes_every_template_phase(self):
+        section = _section(TEMPLATES / "devflow.md", "## Project skills")
+        phases = re.findall(r"(?m)^- \*\*([A-Za-z]+):\*\*", section)
+        self.assertEqual(phases, ["Locate", "Design", "Implement", "Review", "Test", "Release"])
+        reference = PROJECT_SKILLS_REFERENCE.read_text(encoding="utf-8")
+        for phase in phases:
+            with self.subTest(phase):
+                self.assertIn(f"**{phase}**", reference)
+        self.assertIn(PROJECT_SKILLS_SENTENCE, reference.replace("\r\n", "\n").replace("\n  > ", " "))
+
+    def test_every_agent_a_phase_line_reaches_can_run_a_skill(self):
+        for path in PHASE_AGENTS:
+            with self.subTest(path.name):
+                tools = _tools(path)
+                self.assertTrue(tools is None or "Skill" in tools, tools)
+        self.assertIsNone(_tools(IMPLEMENTER))
+
+
+class TestSetupMapsProjectSkills(unittest.TestCase):
+    def test_the_first_step_lists_the_skills_and_offers_three_choices(self):
+        section = _section(SETUP, "## 1. See what is already there")
+        for words in THREE_CHOICES + ("**Project skills**", "installed plugins' skills", "propose the devflow phase"):
+            with self.subTest(words):
+                self.assertIn(words, section)
+
+    def test_the_profile_draft_has_the_heading(self):
+        drafts = _section(SETUP, "## 4. Draft, show, then write")
+        self.assertIn("   - **Project skills**: the mapping the maintainer approved, one line per phase", drafts)
 
 
 class TestPlanFormat(unittest.TestCase):

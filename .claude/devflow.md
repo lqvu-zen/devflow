@@ -86,6 +86,17 @@ How to see a change working, safely:
 - **`review-ui`:** run it on a local `.html` file or the eval fixture's page, never on a live site the maintainer didn't name.
 - Never against the maintainer's real setup: the installed plugin copies in `~/.claude/plugins`, `~/.claude/settings.json`, `~/.claude/CLAUDE.md`, or the session transcripts in `~/.claude/projects`. Never try a skill on a real project (RYOS or another) to see it work.
 
+## Project skills
+
+The skills each devflow phase runs besides its own: this project's (in `.claude/skills/`, named `<name>`) and installed plugins' (named `<plugin>:<name>`), each by the name the Skill tool takes, with what it is for. Each phase's line is pasted into that phase's brief and the agent runs the skills it names; `none` adds nothing. A skill never overrides the brief, the agent's own instructions or **Edit bounds**.
+
+- **Locate:** none
+- **Design:** none
+- **Implement:** none
+- **Review:** `devflow-ui:review-ui`: only for a change to a page under `evals/fixture/ui/`, run on the local file
+- **Test:** none
+- **Release:** none
+
 ## Release
 
 - **Repo:** `lqvu-zen/devflow`.

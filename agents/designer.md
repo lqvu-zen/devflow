@@ -1,7 +1,7 @@
 ---
 name: designer
 description: Designs the smallest correct change for a feature, or finds the root cause of a bug and writes the failing regression test. Starts fresh with only its brief; never edits the project's source. Step 3 of the devflow add-feature and fix-bug workflows.
-tools: Read, Grep, Glob, Bash
+tools: Read, Grep, Glob, Bash, Skill
 model: opus
 effort: medium
 ---

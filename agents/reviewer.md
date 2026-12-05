@@ -1,7 +1,7 @@
 ---
 name: reviewer
 description: Independent, read-only review. Diff mode is the pre-commit review of a change against its plan, the architecture rules, the behaviour map and the plan step's "done when" (step 5 of devflow add-feature and fix-bug); a brief that carries another mode's instructions, such as a release review, is followed instead. Starts fresh with only its brief.
-tools: Read, Grep, Glob, Bash
+tools: Read, Grep, Glob, Bash, Skill
 model: opus
 effort: medium
 ---
