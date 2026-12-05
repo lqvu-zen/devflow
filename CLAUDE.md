@@ -13,7 +13,7 @@ python -m unittest discover -s tests
 python -m unittest tests.test_guard
 python -m unittest tests.test_guard.<TestClass>.<test_name>
 python hooks/session_start.py --next-step
-python tools/devflow_checks.py version|comments|attribution|anchors|docs
+python tools/devflow_checks.py version|comments|attribution|anchors|docs [--config PATH]
 python tools/model_check.py --board
 python tools/review_diff.py
 python tools/plan_runner.py
@@ -31,7 +31,7 @@ The plugin is mostly prompts and config; the only real code is the Python in `ho
 - **Agents** (`agents/*.md`): `locator`, `designer`, `reviewer`, `planner`, `implementer`; `devflow-release` adds `tester`. The model and effort in each agent's front matter are its defaults; a project sets its own in the `models` board of `.claude/devflow.json`, and every agent call passes what `tools/model_check.py --board` prints for its role, never a literal. Phases, floors, Model lines and parts: `docs/architecture/model-board.md`. No default devflow picks is above Opus, medium.
 - **Project profile contract**: skills never hardcode project facts. They read `.claude/devflow.md` in the consumer project by exact heading (Project, Where things live, Architecture rules, Verify, Edit bounds, Escalate, See it working, Project skills, Design system, Release, Try it, Standing rules) and paste sections verbatim into agent briefs. Renaming a heading in `templates/devflow.md` breaks every skill that cites it.
 - **Config contract**: `.claude/devflow.json` in the consumer project configures the guard, the CI checks and the `models` board (schema example in `templates/devflow.json`). Without a devflow config the hooks are no-ops: `hooks/hooks.json` gates each command, with shell builtins only, on that file or a store pointer in git's common dir, and a linked clone reads its config, profile, status file and plans from that store (`docs/architecture/store.md`).
-- **Hooks.** `hooks/guard.py` (PreToolUse on the shell and file tools and context-mode's `mcp__*__ctx_*` tools) returns allow, ask or deny: it denies writes to the project's real data, anything naming secrets, maintainer-only scripts, starting the app against real data, git operations that would discard status and plan edits, and, where `guard.release_stamp` is set, publishing without the release gate's stamp; it asks before `gh release` writes and forced pushes, and turns any failure into an ask. `hooks/session_start.py` prints the session summary and, with `--next-step`, the step to run. `hooks/devflow_store.py` finds a linked store for both.
+- **Hooks.** `hooks/guard.py` (PreToolUse on the shell and file tools and context-mode's `mcp__*__ctx_*` tools) returns allow, ask or deny: it denies writes to the project's real data, anything naming secrets, maintainer-only scripts, starting the app against real data, git operations that would discard status and plan edits, and, where `guard.release_stamp` is set, publishing without the release gate's stamp, and, in a linked project, a `git push` whose commits fail `tools/devflow_checks.py` (`version`, `comments`, `docs`, run with the store's config); it asks before `gh release` writes and forced pushes, and turns any failure into an ask. `hooks/session_start.py` prints the session summary and, with `--next-step`, the step to run. `hooks/devflow_store.py` finds a linked store for both.
 - **Tools.**
   - `tools/devflow_checks.py`: the CI checks.
   - `tools/model_check.py`: prints the model board, and checks the model each agent call of a session ran on against it.

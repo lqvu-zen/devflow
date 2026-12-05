@@ -9,7 +9,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -413,6 +415,20 @@ SKILL_COMMANDS = [
 ]
 
 
+def pushed_on_their_own(commands: list[str]) -> list[str]:
+    split: list[str] = []
+    for command in commands:
+        if "git commit" in command and command.endswith(" && git push"):
+            folder = "cd D:/Projects/RYOS && " if command.startswith("cd D:/Projects/RYOS") else ""
+            split += [command[:-len(" && git push")], folder + "git push"]
+        else:
+            split.append(command)
+    return split
+
+
+LINKED_SKILL_COMMANDS = pushed_on_their_own(SKILL_COMMANDS)
+
+
 class TestGuardSkillCommands(unittest.TestCase):
     def test_every_skill_command_runs(self):
         for command in SKILL_COMMANDS:
@@ -424,9 +440,12 @@ class TestGuardSkillCommands(unittest.TestCase):
         reads = ["cat ~/.devflow/projects/ryos/docs/STATUS.md",
                  "grep -n 'needs a human' ~/.devflow/projects/ryos/docs/plans/release-2.4.0.md",
                  "ls ~/.devflow/projects/ryos/docs/plans"]
-        for command in SKILL_COMMANDS + reads:
-            with self.subTest(command=command[:70]):
-                result = linked(command, managed=dirty)
+        env = {**STORE_ENV, "CLAUDE_PROJECT_DIR": r"D:\Projects\RYOS"}
+        self.assertEqual(len(LINKED_SKILL_COMMANDS), len(SKILL_COMMANDS) + 4)
+        for command in LINKED_SKILL_COMMANDS + reads:
+            with self.subTest(command=command[:70]), \
+                    unittest.mock.patch.object(guard, "run_push_checks", return_value=guard.ALLOW):
+                result = linked(command, managed=dirty, env=env)
                 self.assertEqual(result.kind, "allow", f"{command!r} was {result}")
 
 
@@ -1055,6 +1074,379 @@ class TestReleaseStamp(unittest.TestCase):
         self.assertEqual(json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"], "ask")
 
 
+PUSH_CONFIG = {
+    "name": "App",
+    "checks": {
+        "version_files": [{"path": "app/__init__.py", "pattern": "^__version__ = \"([^\"]+)\""}],
+        "no_new_python_comments": ["app/"],
+    },
+}
+
+
+def version_file(version: str) -> str:
+    return f'__version__ = "{version}"\n'
+
+
+def pushed_clone(base: Path) -> Path:
+    origin = base / "origin.git"
+    git(base, "init", "-q", "--bare", str(origin))
+    repo = base / "repo"
+    (repo / "app").mkdir(parents=True)
+    git(repo, "init", "-q", "-b", "main")
+    commit(repo, "Initial", {"app/__init__.py": version_file("2.3.1"), "app/a.py": "a = 1\n"})
+    git(repo, "remote", "add", "origin", str(origin))
+    git(repo, "push", "-q", "-u", "origin", "main")
+    return repo
+
+
+def commit(repo: Path, title: str, files: dict[str, str]) -> None:
+    for name, text in files.items():
+        (repo / name).write_text(text, encoding="utf-8", newline="\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", title)
+
+
+@unittest.skipUnless(shutil.which("git"), "needs git")
+class TestPushChecks(unittest.TestCase):
+    def setUp(self):
+        self.base = Path(tempfile.mkdtemp(prefix="devflow-push-"))
+        self.addCleanup(shutil.rmtree, self.base, ignore_errors=True)
+        self.repo = pushed_clone(self.base)
+        self.store = make_store(self.base / "home" / "projects" / "app", PUSH_CONFIG)
+        self.env = {**ENV, "CLAUDE_PROJECT_DIR": str(self.repo),
+                    "DEVFLOW_HOME": str(self.base / "home")}
+
+    def push(self, command: str = "git push", store: Path | None = None,
+             config: dict = PUSH_CONFIG) -> guard.Verdict:
+        return guard.decide("Bash", {"command": command}, self.env, clean, config,
+                            store=store or self.store)
+
+    def assertAsksNotChecked(self, result: guard.Verdict, needle: str = "") -> None:
+        self.assertEqual(result.kind, "ask", result)
+        self.assertIn("not checked", result.reason)
+        self.assertIn(needle, result.reason)
+
+    def test_a_version_change_without_a_release_title_is_refused(self):
+        commit(self.repo, "feat: x", {"app/__init__.py": version_file("2.3.2")})
+        result = self.push()
+        self.assertEqual(result.kind, "deny", result)
+        self.assertIn("checks fail", result.reason)
+        self.assertIn('"feat: x" changes the version in app/__init__.py 2.3.1 -> 2.3.2',
+                      result.reason)
+        self.assertEqual(self.push("git push origin main").kind, "deny")
+        for tool, tool_input in (
+                ("PowerShell", {"command": "git push"}),
+                ("mcp__plugin_context-mode_context-mode__ctx_execute",
+                 {"language": "shell", "code": "git push"})):
+            with self.subTest(tool=tool):
+                result = guard.decide(tool, tool_input, self.env, clean, PUSH_CONFIG,
+                                      store=self.store)
+                self.assertEqual(result.kind, "deny", result)
+
+    def test_a_release_commit_passes(self):
+        commit(self.repo, "Release 2.4.0", {"app/__init__.py": version_file("2.4.0")})
+        self.assertEqual(self.push(), guard.ALLOW)
+        self.assertEqual(self.push("git push -u origin main"), guard.ALLOW)
+
+    def test_a_new_comment_is_refused(self):
+        commit(self.repo, "feat: note", {"app/a.py": "a = 1\n# why\n"})
+        result = self.push()
+        self.assertEqual(result.kind, "deny", result)
+        self.assertIn('app/a.py:2: new comment "# why"', result.reason)
+
+    def test_a_named_branch_is_checked_against_its_upstream(self):
+        git(self.repo, "checkout", "-q", "-b", "topic")
+        git(self.repo, "push", "-q", "-u", "origin", "topic")
+        commit(self.repo, "feat: x", {"app/__init__.py": version_file("2.3.2")})
+        git(self.repo, "checkout", "-q", "main")
+        self.assertEqual(self.push(), guard.ALLOW)
+        self.assertEqual(self.push("git push origin main"), guard.ALLOW)
+        for command in ("git push origin topic", "git push origin topic:topic",
+                        "git push origin +topic", "git push origin main topic"):
+            with self.subTest(command=command):
+                result = self.push(command)
+                self.assertEqual(result.kind, "deny", result)
+                self.assertIn("changes the version in app/__init__.py", result.reason)
+
+    def test_a_deletion_pushes_no_commits(self):
+        commit(self.repo, "feat: x", {"app/__init__.py": version_file("2.3.2")})
+        for command in ("git push origin --delete topic", "git push -d origin topic",
+                        "git push origin :topic"):
+            with self.subTest(command=command):
+                self.assertEqual(self.push(command), guard.ALLOW)
+
+    def test_pushes_it_cannot_scope_ask(self):
+        for command in ("git push --all", "git push --tags", "git push origin --mirror",
+                        "git push origin 'refs/heads/*'", "git -C x push",
+                        "git --git-dir=x/.git push", "cd $X && git push"):
+            with self.subTest(command=command):
+                self.assertAsksNotChecked(self.push(command), "cannot be scoped")
+
+    def test_checks_that_cannot_start_ask(self):
+        missing = self.base / "missing" / "devflow_checks.py"
+        with unittest.mock.patch.object(guard, "CHECKS_SCRIPT", str(missing)):
+            self.assertAsksNotChecked(self.push(), str(missing))
+        broken = {**PUSH_CONFIG, "checks": {"version_files": [
+            {"path": "app/__init__.py", "pattern": "("}]}}
+        self.assertAsksNotChecked(self.push(store=make_store(self.base / "broken", broken)),
+                                  "could not run")
+        sleeper = self.base / "sleeper.py"
+        sleeper.write_text("import time\ntime.sleep(30)\n", encoding="utf-8")
+        with unittest.mock.patch.object(guard, "CHECKS_SCRIPT", str(sleeper)), \
+                unittest.mock.patch.object(guard, "PUSH_CHECK_SECONDS", 1):
+            started = time.monotonic()
+            self.assertAsksNotChecked(self.push(), "did not finish in 1 s")
+            self.assertLess(time.monotonic() - started, 10)
+
+    def test_a_push_with_no_base_asks(self):
+        fresh = self.base / "fresh"
+        (fresh / "app").mkdir(parents=True)
+        git(fresh, "init", "-q", "-b", "main")
+        commit(fresh, "Initial", {"app/__init__.py": version_file("2.3.1")})
+        commit(fresh, "feat: x", {"app/__init__.py": version_file("2.3.2")})
+        git(fresh, "remote", "add", "origin", str(self.base / "origin.git"))
+        self.env["CLAUDE_PROJECT_DIR"] = str(fresh)
+        for command in ("git push -u origin main", "git push other main"):
+            with self.subTest(command=command):
+                self.assertAsksNotChecked(self.push(command), "no upstream")
+        self.env["CLAUDE_PROJECT_DIR"] = str(self.repo)
+        git(self.repo, "checkout", "-q", "-b", "topic")
+        commit(self.repo, "feat: x", {"app/__init__.py": version_file("2.3.2")})
+        self.assertEqual(self.push("git push origin topic").kind, "deny")
+        trunk = {**PUSH_CONFIG, "main_branch": "trunk"}
+        result = self.push("git push origin topic", store=make_store(self.base / "trunk", trunk),
+                           config=trunk)
+        self.assertAsksNotChecked(result, "origin/trunk")
+
+    def test_pushes_of_every_matching_branch_ask(self):
+        for command in ("git push --al", "git push origin --mir", "git push --tag",
+                        "git push --br", "git push origin :", "git push origin +:"):
+            with self.subTest(command=command):
+                self.assertAsksNotChecked(self.push(command), "cannot be scoped")
+
+    def test_a_bare_push_that_the_config_widens_asks(self):
+        commit(self.repo, "feat: x", {"app/__init__.py": version_file("2.3.2")})
+        git(self.repo, "config", "push.default", "matching")
+        for command in ("git push", "git push origin"):
+            with self.subTest(command=command):
+                self.assertAsksNotChecked(self.push(command), "push.default is matching")
+        self.assertEqual(self.push("git push origin main").kind, "deny")
+        git(self.repo, "config", "--unset", "push.default")
+        git(self.repo, "config", "remote.origin.push", "refs/heads/*:refs/heads/*")
+        self.assertAsksNotChecked(self.push(), "remote.origin.push")
+        self.assertEqual(self.push("git push origin main").kind, "deny")
+
+    def test_one_time_budget_covers_every_push_in_a_call(self):
+        sleeper = self.base / "slow_pass.py"
+        sleeper.write_text("import time\ntime.sleep(1.8)\n", encoding="utf-8")
+        with unittest.mock.patch.object(guard, "CHECKS_SCRIPT", str(sleeper)), \
+                unittest.mock.patch.object(guard, "PUSH_CHECK_SECONDS", 3):
+            self.assertEqual(self.push(), guard.ALLOW)
+            self.assertAsksNotChecked(self.push("git push && git push origin main"),
+                                      "did not finish in 3 s")
+            batch = guard.decide("mcp__plugin_context-mode_context-mode__ctx_batch",
+                                 {"commands": ["git push", "git push origin main"]}, self.env,
+                                 clean, PUSH_CONFIG, store=self.store)
+            self.assertAsksNotChecked(batch, "did not finish in 3 s")
+
+    def test_an_in_repo_project_is_not_checked_on_push(self):
+        commit(self.repo, "feat: x", {"app/__init__.py": version_file("2.3.2")})
+        result = guard.decide("Bash", {"command": "git push"}, self.env, clean, PUSH_CONFIG)
+        self.assertEqual(result, guard.ALLOW)
+
+    def test_a_push_after_a_commit_in_the_same_command_asks(self):
+        result = self.push('git add app/a.py && git commit -m "feat: y" && git push')
+        self.assertAsksNotChecked(result, "`git commit` earlier in this command")
+        commands = [
+            ("Bash", "git commit --amend --no-edit; git push"),
+            ("Bash", "git add app/a.py\ngit commit -m y\ngit push origin main"),
+            ("Bash", "git commit -m y & git push"),
+            ("Bash", "bash -c 'git commit -m y && git push'"),
+            ("Bash", 'pwsh -Command "git commit -m y; git push"'),
+            ("Bash", "git -c user.name=x commit -m y && git push -u origin main"),
+            ("PowerShell", "git commit -m y; git push"),
+            ("PowerShell", "git commit -m y\r\ngit push"),
+            ("Bash", "git merge topic && git push"),
+            ("Bash", "git cherry-pick abc123 && git push"),
+            ("Bash", "git revert --no-edit HEAD && git push"),
+            ("Bash", "git rebase origin/main && git push"),
+            ("Bash", "git reset --hard HEAD~1 && git push"),
+            ("Bash", "git pull --rebase && git push"),
+            ("Bash", "git am < fix.patch && git push"),
+            ("Bash", "git checkout topic && git push"),
+            ("Bash", "git switch topic && git push"),
+            ("Bash", "git branch -f main HEAD~1 && git push"),
+            ("Bash", "git update-ref refs/heads/main HEAD~1 && git push origin main"),
+            ("Bash", "(git commit -m y) && git push"),
+            ("Bash", "{ git commit -m y; } && git push"),
+            ("Bash", "if true; then git commit -m y; fi; git push"),
+            ("Bash", "x=$(git commit -m y); git push"),
+            ("Bash", "time git commit -m y && git push"),
+            ("Bash", "command git commit -m y && git push"),
+            ("Bash", "env GIT_AUTHOR_NAME=x git commit -m y && git push"),
+            ("PowerShell", "$out = git commit -m y; git push"),
+            ("PowerShell", "& git commit -m y; git push"),
+        ]
+        with unittest.mock.patch.object(guard, "run_push_checks", return_value=guard.ALLOW):
+            for tool, command in commands:
+                with self.subTest(tool=tool, command=command):
+                    result = guard.decide(tool, {"command": command}, self.env, clean,
+                                          PUSH_CONFIG, store=self.store)
+                    self.assertAsksNotChecked(result, "earlier in this command")
+            batch = guard.decide("mcp__plugin_context-mode_context-mode__ctx_batch",
+                                 {"commands": ["git commit -m y", "git push"]}, self.env,
+                                 clean, PUSH_CONFIG, store=self.store)
+            self.assertAsksNotChecked(batch, "`git commit` earlier in this command")
+            execute = guard.decide("mcp__plugin_context-mode_context-mode__ctx_execute",
+                                   {"language": "shell", "code": "git commit -m y\ngit push"},
+                                   self.env, clean, PUSH_CONFIG, store=self.store)
+            self.assertAsksNotChecked(execute, "`git commit` earlier in this command")
+
+    def test_a_push_after_a_commit_still_refuses_a_failing_check(self):
+        commit(self.repo, "feat: x", {"app/__init__.py": version_file("2.3.2")})
+        result = self.push('git commit --allow-empty -m "Release 2.3.2" && git push')
+        self.assertEqual(result.kind, "deny", result)
+        self.assertIn("changes the version in app/__init__.py", result.reason)
+
+    def test_a_push_alone_or_before_a_commit_is_judged_as_before(self):
+        commit(self.repo, "Release 2.4.0", {"app/__init__.py": version_file("2.4.0")})
+        for command in ("git push", "git status && git push", "git log --oneline -5; git push",
+                        "git push && git commit --allow-empty -m y", "git diff --stat && git push",
+                        "git push origin --delete topic && git commit -m y"):
+            with self.subTest(command=command):
+                self.assertEqual(self.push(command), guard.ALLOW)
+        deleting = self.push("git commit -m y && git push origin --delete topic")
+        self.assertEqual(deleting, guard.ALLOW)
+
+    def test_an_in_repo_commit_and_push_is_unchanged(self):
+        result = guard.decide("Bash", {"command": "git commit -m y && git push"}, self.env, clean,
+                              PUSH_CONFIG)
+        self.assertEqual(result, guard.ALLOW)
+
+    def test_a_push_inside_another_command_is_checked_or_asks(self):
+        commit(self.repo, "feat: x", {"app/__init__.py": version_file("2.3.2")})
+        checked = [
+            ("Bash", "time git push"),
+            ("Bash", "{ git push; }"),
+            ("Bash", "if true; then git push; fi"),
+            ("Bash", "for i in 1; do git push; done"),
+            ("Bash", "command git push"),
+            ("Bash", "! git push"),
+            ("Bash", "exec git push"),
+        ]
+        hidden = [
+            ("Bash", "(git push)"),
+            ("Bash", "true; (git push)"),
+            ("Bash", "x=$(git push)"),
+            ("Bash", "echo $(git push)"),
+            ("Bash", "sudo git push"),
+            ("Bash", "git commit -m y && (git push)"),
+            ("PowerShell", "(git push)"),
+            ("PowerShell", "& { git push }"),
+            ("PowerShell", "if ($true) { git push }"),
+        ]
+        for tool, command in checked:
+            with self.subTest(tool=tool, command=command):
+                result = guard.decide(tool, {"command": command}, self.env, clean, PUSH_CONFIG,
+                                      store=self.store)
+                self.assertEqual(result.kind, "deny", result)
+                self.assertIn("changes the version in app/__init__.py", result.reason)
+        for tool, command in hidden:
+            with self.subTest(tool=tool, command=command):
+                result = guard.decide(tool, {"command": command}, self.env, clean, PUSH_CONFIG,
+                                      store=self.store)
+                self.assertAsksNotChecked(result)
+        for tool, command in checked + hidden:
+            with self.subTest(tool=tool, command=command, mode="in-repo"):
+                result = guard.decide(tool, {"command": command}, self.env, clean, PUSH_CONFIG)
+                self.assertEqual(result, guard.ALLOW)
+
+    def test_a_push_is_checked_against_its_destination_on_its_remote(self):
+        git(self.repo, "checkout", "-q", "-b", "topic")
+        commit(self.repo, "feat: x", {"app/__init__.py": version_file("2.3.2")})
+        git(self.repo, "push", "-q", "-u", "origin", "topic")
+        git(self.base, "init", "-q", "--bare", str(self.base / "other.git"))
+        git(self.repo, "remote", "add", "other", str(self.base / "other.git"))
+        self.assertEqual(self.push(), guard.ALLOW)
+        self.assertEqual(self.push("git push origin topic"), guard.ALLOW)
+        for command in ("git push origin topic:main", "git push origin HEAD:main",
+                        "git push origin HEAD:refs/heads/main"):
+            with self.subTest(command=command):
+                result = self.push(command)
+                self.assertEqual(result.kind, "deny", result)
+                self.assertIn("changes the version in app/__init__.py", result.reason)
+        for command in ("git push other topic", "git push other HEAD:main", "git push other",
+                        "git push --repo=other", "git push origin HEAD:refs/tags/v1"):
+            with self.subTest(command=command):
+                self.assertAsksNotChecked(self.push(command), "cannot be scoped")
+        git(self.repo, "config", "remote.pushDefault", "other")
+        self.assertAsksNotChecked(self.push(), "remote.pushdefault")
+
+    def test_git_config_the_push_reads_from_the_same_command_asks(self):
+        commit(self.repo, "Release 2.4.0", {"app/__init__.py": version_file("2.4.0")})
+        commands = [
+            ("Bash", "git -c push.default=matching push"),
+            ("Bash", "git -c remote.origin.push=refs/heads/*:refs/heads/* push"),
+            ("Bash", "git --config-env=push.default=MODE push"),
+            ("Bash", "git --config-env push.default=MODE push"),
+            ("Bash", "GIT_CONFIG_PARAMETERS=\"'push.default'='matching'\" git push"),
+            ("Bash", "env GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=push.default "
+                     "GIT_CONFIG_VALUE_0=matching git push"),
+            ("Bash", "git config push.default matching && git push"),
+            ("Bash", "git config remote.origin.push 'refs/heads/*:refs/heads/*' && git push"),
+            ("Bash", "git config set push.default matching; git push"),
+            ("Bash", "git config --add remote.origin.push refs/heads/main && git push"),
+            ("Bash", "git config --unset branch.main.merge && git push"),
+            ("Bash", "git config -e && git push"),
+            ("Bash", "git remote set-url origin ../other.git && git push"),
+            ("Bash", "git remote add other ../other.git && git push other main"),
+            ("PowerShell", "git config push.default matching; git push"),
+        ]
+        for tool, command in commands:
+            with self.subTest(tool=tool, command=command):
+                result = guard.decide(tool, {"command": command}, self.env, clean, PUSH_CONFIG,
+                                      store=self.store)
+                self.assertAsksNotChecked(result)
+        batch = guard.decide("mcp__plugin_context-mode_context-mode__ctx_batch",
+                             {"commands": ["git config push.default matching", "git push"]},
+                             self.env, clean, PUSH_CONFIG, store=self.store)
+        self.assertAsksNotChecked(batch, "`git config` earlier in this command")
+        for tool, command in commands:
+            with self.subTest(tool=tool, command=command, mode="in-repo"):
+                result = guard.decide(tool, {"command": command}, self.env, clean, PUSH_CONFIG)
+                self.assertEqual(result, guard.ALLOW)
+        harmless = ("git -c user.name=x push", "git config --get remote.origin.url && git push",
+                    "git config remote.origin.url && git push",
+                    "git config user.email x@example.com && git push",
+                    "git config --list && git push", "git remote -v && git push",
+                    "git remote get-url origin && git push")
+        for command in harmless:
+            with self.subTest(command=command):
+                self.assertEqual(self.push(command), guard.ALLOW)
+
+    def test_a_push_named_only_in_quoted_text_is_not_a_push(self):
+        commit(self.repo, "Release 2.4.0", {"app/__init__.py": version_file("2.4.0")})
+        with unittest.mock.patch.object(guard, "run_push_checks",
+                                        side_effect=AssertionError("checks ran")):
+            for tool, command in (
+                    ("Bash", 'git commit --allow-empty -m "docs: then git push (git push)"'),
+                    ("Bash", "git commit -m \"$(cat <<'EOF'\nSay: run git push; (git push)\n"
+                             "git config push.default matching\nEOF\n)\""),
+                    ("Bash", 'echo "run git push next"'),
+                    ("Bash", "git log --grep 'git push' --oneline"),
+                    ("Bash", "gh pr create --title t --body 'x=$(git push) is wrong'"),
+                    ("PowerShell", "git commit -m 'run (git push) later'"),
+                    ("PowerShell", 'Write-Output "{ git push }"')):
+                with self.subTest(tool=tool, command=command):
+                    result = guard.decide(tool, {"command": command}, self.env, clean,
+                                          PUSH_CONFIG, store=self.store)
+                    self.assertEqual(result, guard.ALLOW)
+        for command in ('echo "git commit -m y" && git push',
+                        "git log --grep 'git config push.default matching' && git push"):
+            with self.subTest(command=command):
+                self.assertEqual(self.push(command), guard.ALLOW)
+
+
 class TestGuardMain(unittest.TestCase):
     def setUp(self):
         self.project = Path(tempfile.mkdtemp(prefix="devflow-guard-"))
@@ -1436,6 +1828,15 @@ class TestLinkedStore(unittest.TestCase):
         reset = self.run_hook(project, {"tool_name": "Bash", "tool_input": {
             "command": "git reset --hard"}})
         self.assertEqual((reset.returncode, reset.stdout, reset.stderr), (0, "", ""))
+
+    @unittest.skipUnless(shutil.which("git"), "needs git")
+    def test_the_hook_stops_a_push_whose_checks_fail(self):
+        project = pushed_clone(self.base)
+        link(project / ".git", make_store(self.home / "projects" / "pushed", PUSH_CONFIG))
+        commit(project, "feat: x", {"app/__init__.py": version_file("2.3.2")})
+        result = self.run_hook(project, {"tool_name": "Bash", "tool_input": {"command": "git push"}})
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("changes the version in app/__init__.py 2.3.1 -> 2.3.2", result.stderr)
 
 
 if __name__ == "__main__":

@@ -80,8 +80,8 @@ def checks_from(config: Mapping[str, Any]) -> Checks:
     return Checks(tuple(files), dirs, f"origin/{branch}", config.get("attribution") == "none", routing)
 
 
-def load_config(repo: str) -> dict:
-    path = os.path.join(repo, ".claude", "devflow.json")
+def load_config(repo: str, path: str | None = None) -> dict:
+    path = path or os.path.join(repo, ".claude", "devflow.json")
     with open(path, encoding="utf-8-sig") as handle:
         data = json.load(handle)
     if not isinstance(data, dict):
@@ -538,6 +538,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--base", default="")
     parser.add_argument("--head", default="HEAD")
     parser.add_argument("--repo", default=".")
+    parser.add_argument("--config", default="",
+                        help="the devflow.json to read (default <repo>/.claude/devflow.json; a "
+                             "relative path resolves from the working folder; anchors ignores it)")
     args = parser.parse_intermixed_args(argv)
     if args.names and args.check != "anchors":
         parser.error(f"only anchors takes doc names, not {args.check}")
@@ -546,7 +549,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.check == "anchors":
         return _anchors(args.repo, args.names)
     try:
-        checks = checks_from(load_config(args.repo))
+        checks = checks_from(load_config(args.repo, args.config or None))
         start = commit_range(args.repo, args.base or None, args.head, checks.default_base)
         commits = commits_in(args.repo, start, args.head)
         if args.check == "version":

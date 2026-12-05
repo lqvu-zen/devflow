@@ -8,6 +8,8 @@ import posixpath
 import re
 import subprocess
 import sys
+import tempfile
+import time
 from pathlib import Path
 from typing import Any, Callable, Mapping, NamedTuple
 
@@ -71,6 +73,9 @@ class Rules(NamedTuple):
     project_dir: str = ""
     linked: bool = False
     store_names: str = ""
+    store_config: str = ""
+    main_branch: str = "main"
+    deadline: float = 0.0
 
 
 class Location:
@@ -158,6 +163,25 @@ CONTEXT_MODE_KEYS = {
 CONTEXT_MODE_OWN = frozenset({"ctx_search", "ctx_resume", "ctx_stats", "ctx_doctor",
                               "ctx_upgrade", "ctx_purge"})
 NEVER = re.compile(r"(?!x)x")
+CHECKS_SCRIPT = os.path.join(os.path.dirname(HOOKS_DIR), "tools", "devflow_checks.py")
+PUSH_CHECKS = ("version", "comments", "docs")
+PUSH_CHECK_SECONDS = 6
+PUSH_VALUE_OPTIONS = frozenset({"-o", "--push-option", "--repo", "--receive-pack", "--exec"})
+PUSH_UNSCOPED = frozenset({"--all", "--branches", "--mirror", "--tags"})
+COMMIT_MOVERS = frozenset({
+    "commit", "merge", "cherry-pick", "revert", "rebase", "reset", "pull", "am", "checkout",
+    "switch", "branch", "tag", "update-ref", "filter-branch", "filter-repo", "replace",
+})
+PUSH_PREFIXES = frozenset({"time", "command", "exec", "!", "{", "then", "do", "else"})
+PUSH_CONFIG_KEYS = ("push.", "remote.", "branch.", "url.")
+PUSH_HIDDEN = ("it sits in a subshell, a group, a substitution or after another command, so its "
+               "words cannot be read")
+CONFIG_VALUE_OPTIONS = frozenset({"-f", "--file", "--blob", "--type", "--default", "--comment",
+                                  "--value"})
+CONFIG_READS = frozenset({"--get", "--get-all", "--get-regexp", "--get-urlmatch", "--get-color",
+                          "--get-colorbool", "-l", "--list"})
+CONFIG_WRITES = frozenset({"--add", "--unset", "--unset-all", "--replace-all", "--rename-section",
+                           "--remove-section", "-e", "--edit"})
 
 _DRIVE = re.compile(r"(?<![\w.:/~$-])/([a-z])(?=/|$|[\s\"'`;|&)])")
 _REF = re.compile(r"%(\w+)%|\$\{env:(\w+)\}|\$env:(\w+)|\$\{(\w+)\}|\$(\w+)", re.IGNORECASE)
@@ -376,6 +400,10 @@ def rules_from(config: Mapping[str, Any], env: Mapping[str, str],
         project_dir=env.get("CLAUDE_PROJECT_DIR") or "",
         linked=store is not None,
         store_names=store_names,
+        store_config=os.path.join(str(store), ".claude", "devflow.json") if store is not None
+        else "",
+        main_branch=config.get("main_branch") if isinstance(config.get("main_branch"), str)
+        else "main",
     )
 
 
@@ -1036,7 +1064,8 @@ def _git(words: list[str]) -> tuple[str, list[str], str] | None:
     while index < len(words) and words[index].startswith("-"):
         if words[index] == "-C" and index + 1 < len(words):
             directory = posixpath.join(directory, words[index + 1].replace("\\", "/"))
-        index += 2 if words[index] in ("-C", "-c", "--git-dir", "--work-tree", "--namespace") else 1
+        index += 2 if words[index] in ("-C", "-c", "--git-dir", "--work-tree", "--namespace",
+                                       "--config-env") else 1
     if index >= len(words):
         return None
     return words[index].lower(), words[index + 1:], directory
@@ -1304,6 +1333,345 @@ def _stamp_refusal(what: str, words: list[str], rules: Rules, location: Location
     return None
 
 
+def _push_words(args: list[str]) -> tuple[list[str], bool, str] | None:
+    positional: list[str] = []
+    deleting = False
+    repo = ""
+    skip = ""
+    for word in args:
+        if skip:
+            repo = word if skip == "--repo" else repo
+            skip = ""
+            continue
+        name = word.split("=", 1)[0]
+        if len(name) > 2 and name.startswith("--") and any(
+                option.startswith(name) for option in PUSH_UNSCOPED):
+            return None
+        if word in ("--delete", "-d"):
+            deleting = True
+        elif word in PUSH_VALUE_OPTIONS:
+            skip = word
+        elif name == "--repo":
+            repo = word.split("=", 1)[1]
+        elif not word.startswith("-"):
+            positional.append(word)
+    return positional, deleting, repo
+
+
+def pushed_refspecs(args: list[str]) -> tuple[str, list[tuple[str, str]], bool] | None:
+    found = _push_words(args)
+    if found is None:
+        return None
+    positional, deleting, repo = found
+    remote = positional[0] if positional else repo
+    if deleting:
+        return remote, [], False
+    if len(positional) < 2:
+        return remote, [("HEAD", "")], True
+    specs: list[tuple[str, str]] = []
+    for spec in positional[1:]:
+        spec = spec[1:] if spec.startswith("+") else spec
+        if spec == ":" or "*" in spec:
+            return None
+        source, _, destination = spec.partition(":")
+        if source:
+            specs.append((source, destination))
+    return remote, specs, False
+
+
+def _not_checked(cause: str) -> Verdict:
+    return Verdict("ask", f"guard.py asks: the push checks could not run ({cause}) -- not checked")
+
+
+def _not_scoped(why: str) -> Verdict:
+    return Verdict("ask", f"guard.py asks: the checks cannot be scoped to this push ({why}) "
+                          "-- not checked")
+
+
+def _output_lines(data: bytes) -> list[str]:
+    return [line.rstrip() for line in data.decode("utf-8", errors="replace").splitlines()
+            if line.strip()]
+
+
+def _git_within(repo: str, args: list[str], deadline: float) -> tuple[int, str] | Verdict:
+    try:
+        result = subprocess.run(
+            ["git", *args], cwd=repo, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+            encoding="utf-8", errors="replace",
+            timeout=max(0.01, deadline - time.monotonic()))
+    except subprocess.TimeoutExpired:
+        return _not_checked(f"`git {args[0]}` did not finish in {PUSH_CHECK_SECONDS} s")
+    except OSError as error:
+        return _not_checked(f"`git {args[0]}`: {type(error).__name__}: {error}")
+    return result.returncode, result.stdout
+
+
+def _configured_refspecs(repo: str, deadline: float) -> Verdict | None:
+    found = _git_within(repo, ["config", "--get-regexp",
+                               r"^(push\.default|remote\..*\.push|remote\.pushdefault"
+                               r"|branch\..*\.pushremote)$"], deadline)
+    if isinstance(found, Verdict):
+        return found
+    code, out = found
+    if code not in (0, 1):
+        return _not_checked(f"`git config` exited {code}")
+    for line in out.splitlines():
+        key, _, value = line.partition(" ")
+        if key.lower() == "push.default" and value.strip().lower() == "matching":
+            return _not_scoped("push.default is matching, so a bare push sends every matching "
+                               "branch")
+        if key.lower().startswith("remote.") and key.lower().endswith(".push"):
+            return _not_scoped(f"{key} sets what a bare push sends")
+        if key.lower() == "remote.pushdefault" or key.lower().endswith(".pushremote"):
+            return _not_scoped(f"{key} sends a bare push to a remote other than the upstream's")
+    return None
+
+
+def _branch_name(ref: str) -> str:
+    return ref[len("refs/heads/"):] if ref.startswith("refs/heads/") else ref
+
+
+def _upstream(repo: str, branch: str, deadline: float) -> tuple[str, str] | Verdict:
+    found = _git_within(repo, ["for-each-ref",
+                               "--format=%(refname) %(upstream:remotename) %(upstream:remoteref)",
+                               "refs/heads/" + branch], deadline)
+    if isinstance(found, Verdict):
+        return found
+    for line in found[1].splitlines():
+        name, _, rest = line.partition(" ")
+        if name == "refs/heads/" + branch:
+            remote, _, ref = rest.partition(" ")
+            return remote.strip(), _branch_name(ref.strip())
+    return "", ""
+
+
+def _push_base(repo: str, remote: str, source: str, destination: str, bare: bool,
+               main_branch: str, deadline: float) -> str | Verdict:
+    branch = _branch_name(source)
+    if branch == "HEAD":
+        found = _git_within(repo, ["symbolic-ref", "-q", "--short", "HEAD"], deadline)
+        if isinstance(found, Verdict):
+            return found
+        branch = found[1].strip() if found[0] == 0 else ""
+    upstream = _upstream(repo, branch, deadline) if branch else ("", "")
+    if isinstance(upstream, Verdict):
+        return upstream
+    upstream_remote, upstream_branch = upstream
+    remote = remote or upstream_remote or "origin"
+    if destination:
+        target = _branch_name(destination)
+    elif bare and remote == upstream_remote and upstream_branch:
+        target = upstream_branch
+    else:
+        target = branch or source
+    if target.startswith("refs/"):
+        return _not_scoped(f"it pushes to {target}, not a branch")
+    for base in (f"refs/remotes/{remote}/{target}", f"refs/remotes/{remote}/{main_branch}"):
+        found = _git_within(repo, ["merge-base", base, source], deadline)
+        if isinstance(found, Verdict):
+            return found
+        code, out = found
+        if code == 0 and out.strip():
+            return out.strip()
+    return _not_scoped(f"{source} has no upstream on {remote} and no common commit with "
+                       f"{remote}/{target} or {remote}/{main_branch} to check it against")
+
+
+def run_push_checks(rules: Rules, remote: str, specs: list[tuple[str, str]],
+                    bare: bool = False) -> Verdict:
+    if not os.path.isfile(CHECKS_SCRIPT):
+        return _not_checked(f"{CHECKS_SCRIPT} is missing")
+    repo, deadline = rules.project_dir, rules.deadline
+    if bare:
+        configured = _configured_refspecs(repo, deadline)
+        if configured is not None:
+            return configured
+    bases: list[tuple[str, str]] = []
+    for source, destination in specs:
+        base = _push_base(repo, remote, source, destination, bare, rules.main_branch, deadline)
+        if isinstance(base, Verdict):
+            return base
+        bases.append((source, base))
+    runs: list[tuple[str, Any, Any, subprocess.Popen | None]] = []
+    try:
+        try:
+            for head, base in bases:
+                for check in PUSH_CHECKS:
+                    out, err = tempfile.TemporaryFile(), tempfile.TemporaryFile()
+                    runs.append((check, out, err, None))
+                    process = subprocess.Popen(
+                        [sys.executable, CHECKS_SCRIPT, check, "--repo", repo,
+                         "--config", rules.store_config, "--head", head, "--base", base],
+                        stdin=subprocess.DEVNULL, stdout=out, stderr=err)
+                    runs[-1] = (check, out, err, process)
+        except OSError as error:
+            return _not_checked(f"{type(error).__name__}: {error}")
+        for check, _out, _err, process in runs:
+            try:
+                process.wait(timeout=max(0.0, deadline - time.monotonic()))
+            except subprocess.TimeoutExpired:
+                return _not_checked(f"`{check}` did not finish in {PUSH_CHECK_SECONDS} s")
+        problems: list[str] = []
+        causes: list[str] = []
+        for check, out, err, process in runs:
+            if process.returncode == 0:
+                continue
+            out.seek(0)
+            err.seek(0)
+            lines, errors = _output_lines(out.read()), _output_lines(err.read())
+            if (process.returncode == 1 and lines and not errors
+                    and not lines[0].startswith("devflow_checks ")):
+                problems.extend(lines)
+            elif lines:
+                causes.append(lines[0].strip())
+            elif errors:
+                causes.append(errors[-1].strip())
+            else:
+                causes.append(f"`{check}` exited {process.returncode}")
+        if problems:
+            return Verdict("deny", "guard.py refused: this push carries commits the project's "
+                                   "checks fail (local-only mode runs them before a push; no CI "
+                                   "covers this clone):\n"
+                                   + "\n".join(dict.fromkeys(problems)))
+        if causes:
+            return _not_checked(causes[0])
+        return ALLOW
+    finally:
+        for _check, out, err, process in runs:
+            if process is not None and process.poll() is None:
+                process.kill()
+                try:
+                    process.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    pass
+            out.close()
+            err.close()
+
+
+def _git_calls(words: list[str]) -> list[tuple[int, bool, str, list[str]]]:
+    calls: list[tuple[int, bool, str, list[str]]] = []
+    for index, word in enumerate(words):
+        start = word.rsplit("=", 1)[-1].lstrip("({$`&")
+        if not start or command_name(start) != "git":
+            continue
+        found = _git(["git", *words[index + 1:]])
+        if found:
+            calls.append((index, start == word, found[0].rstrip(")`;}"),
+                          [w.rstrip(")`;}") for w in found[1]]))
+    return calls
+
+
+def _changes_push_config(subcommand: str, args: list[str]) -> bool:
+    positional: list[str] = []
+    options: list[str] = []
+    skip = False
+    for word in args:
+        if skip:
+            skip = False
+        elif word in CONFIG_VALUE_OPTIONS:
+            skip = True
+        elif word.startswith("-"):
+            options.append(word.split("=", 1)[0])
+        else:
+            positional.append(word)
+    if subcommand == "remote":
+        return bool(positional) and positional[0].lower() not in ("show", "get-url")
+    first = positional[0].lower() if positional else ""
+    if any(option in CONFIG_READS for option in options) or first in ("get", "list"):
+        return False
+    if "-e" in options or "--edit" in options or first == "edit":
+        return True
+    writes = (any(option in CONFIG_WRITES for option in options) or len(positional) >= 2
+              or first in ("set", "unset", "rename-section", "remove-section"))
+    return writes and any(word.lower().startswith(PUSH_CONFIG_KEYS) for word in positional)
+
+
+def moves_commits(words: list[str]) -> str:
+    for _index, _plain, subcommand, args in _git_calls(words):
+        if subcommand in COMMIT_MOVERS:
+            return subcommand
+        if subcommand in ("config", "remote") and _changes_push_config(subcommand, args):
+            return subcommand
+    return ""
+
+
+def push_call(words: list[str]) -> int | None:
+    for index, _plain, subcommand, _args in _git_calls(words):
+        if subcommand == "push":
+            return index
+    return None
+
+
+def _moved_before(moved: str) -> Verdict:
+    if moved in ("config", "remote"):
+        return Verdict("ask", f"guard.py asks: `git {moved}` earlier in this command can change "
+                              "what this push sends, and the guard reads git's settings before "
+                              "the command runs; run `git push` as its own command -- not checked")
+    return Verdict("ask", f"guard.py asks: `git {moved}` earlier in this command can make or move "
+                          "the commits this push sends, and the guard judges a command before it "
+                          "runs, so those commits are not checked; run `git push` as its own "
+                          "command -- not checked")
+
+
+def _config_override(before: list[str]) -> str:
+    for index, word in enumerate(before):
+        following = before[index + 1] if index + 1 < len(before) else ""
+        if word == "-c" or word == "--config-env":
+            key = following
+        elif word.startswith("--config-env="):
+            key = word.split("=", 1)[1]
+        else:
+            continue
+        if key.lower().startswith(PUSH_CONFIG_KEYS):
+            return key.split("=", 1)[0]
+    return ""
+
+
+def push_verdict(words: list[str], rules: Rules, location: Location,
+                 moved: str = "", config_env: bool = False) -> Verdict | None:
+    if not rules.linked:
+        return None
+    index = push_call(words)
+    if index is None:
+        return None
+    call = words[index:]
+    if (command_name(call[0]) != "git" or any(word not in PUSH_PREFIXES for word in words[:index])
+            or any(word.endswith((")", "}", "`")) for word in call)):
+        return _not_scoped(PUSH_HIDDEN)
+    found = _git(call)
+    if not found:
+        return _not_scoped(PUSH_HIDDEN)
+    _command, args, directory = found
+    before = call[1:len(call) - len(args) - 1]
+    scoped: tuple[str, list[tuple[str, str]], bool] | None = ("", [], False)
+    override = _config_override(before)
+    if directory:
+        why = "it runs git in another folder with -C"
+    elif any(word.split("=", 1)[0] in ("--git-dir", "--work-tree") for word in before):
+        why = "it names its own --git-dir or --work-tree"
+    elif override:
+        why = f"it sets {override} for this push with -c or --config-env"
+    elif config_env:
+        why = "GIT_CONFIG variables set for this command can change what it pushes"
+    elif not rules.project_dir:
+        why = "CLAUDE_PROJECT_DIR is not set"
+    elif location.relative is None:
+        why = "it runs outside the project folder"
+    else:
+        scoped = pushed_refspecs(args)
+        why = "" if scoped is not None else ("it pushes more than named branches (--all, "
+                                             "--branches, --mirror, --tags, a wildcard or `:`)")
+    if why or scoped is None:
+        return _not_scoped(why)
+    remote, specs, bare = scoped
+    if not specs:
+        return ALLOW
+    checked = run_push_checks(rules, remote, specs, bare)
+    if moved and checked.kind == "allow":
+        return _moved_before(moved)
+    return checked
+
+
 def maintainer_only(words: list[str], rules: Rules) -> str | None:
     if not words:
         return None
@@ -1349,7 +1717,7 @@ def store_message(rules: Rules) -> str:
 
 def _segment_verdict(segment: Segment, rules: Rules, assigned: dict[str, str],
                      dirty: Callable[[], list[str]], tainted_in: str,
-                     location: Location) -> tuple[Verdict, str]:
+                     location: Location, moved: list[str]) -> tuple[Verdict, str]:
     places = rules.places
     kept = store_roots(places)
     protected = places._replace(real_data=places.real_data + kept)
@@ -1437,6 +1805,20 @@ def _segment_verdict(segment: Segment, rules: Rules, assigned: dict[str, str],
                        f"checked ({type(error).__name__}: {error}).")
         if refusal:
             return Verdict("deny", refusal), ""
+    try:
+        config_env = any(key.rsplit(":", 1)[-1].startswith("GIT_CONFIG") for key in assigned)
+        pushed = push_verdict(expanded, rules, location, moved[0] if moved else "", config_env)
+        if pushed is None and rules.linked and push_call(segment.words) is not None:
+            pushed = _not_scoped(PUSH_HIDDEN)
+    except Exception as error:
+        pushed = _not_checked(f"{type(error).__name__}: {error}")
+    mover = moves_commits(segment.words) or moves_commits(expanded)
+    if mover:
+        moved.append(mover)
+    if pushed is not None and pushed.kind == "deny":
+        return pushed, ""
+    if pushed is not None and pushed.kind == "ask":
+        return pushed, tainted_out
     ask = release_ask(expanded, rules.maintainer) if rules.ask_release else None
     if ask:
         return Verdict("ask", ask), tainted_out
@@ -1445,14 +1827,16 @@ def _segment_verdict(segment: Segment, rules: Rules, assigned: dict[str, str],
 
 def command_verdict(command: str, shell: str, rules: Rules,
                     managed_dirty: Callable[[], list[str]],
-                    preset: Mapping[str, str] | None = None) -> Verdict:
+                    preset: Mapping[str, str] | None = None,
+                    moved: list[str] | None = None) -> Verdict:
     assigned: dict[str, str] = {name.upper(): value for name, value in (preset or {}).items()}
     location = Location(rules.places.project)
     tainted = ""
     asked: Verdict | None = None
+    moved = [] if moved is None else moved
     for segment in segments(command, shell):
         verdict, tainted_out = _segment_verdict(segment, rules, assigned, managed_dirty,
-                                                tainted if segment.piped else "", location)
+                                                tainted if segment.piped else "", location, moved)
         if verdict.kind == "deny":
             return verdict
         if verdict.kind == "ask" and asked is None:
@@ -1515,8 +1899,9 @@ def context_mode_verdict(tool_name: str, tool: str, tool_input: Mapping, rules: 
             return Verdict("ask", f"guard.py asks: {tool_name}'s commands are not a list of "
                                   "command strings -- not checked")
         asked: Verdict | None = None
+        moved: list[str] = []
         for command in commands:
-            result = command_verdict(command, "bash", rules, managed_dirty)
+            result = command_verdict(command, "bash", rules, managed_dirty, moved=moved)
             if result.kind == "deny":
                 return result
             if result.kind == "ask" and asked is None:
@@ -1548,7 +1933,8 @@ def context_mode_verdict(tool_name: str, tool: str, tool_input: Mapping, rules: 
 def decide(tool_name: str, tool_input: Mapping, env: Mapping[str, str],
            managed_dirty: Callable[[], list[str]], config: Mapping[str, Any],
            store: str | Path | None = None) -> Verdict:
-    rules = rules_from(config, env, store)
+    rules = rules_from(config, env, store)._replace(
+        deadline=time.monotonic() + PUSH_CHECK_SECONDS)
     if tool_name in ("Bash", "PowerShell"):
         command = tool_input.get("command") or ""
         shell = "bash" if tool_name == "Bash" else "powershell"

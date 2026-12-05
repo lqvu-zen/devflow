@@ -475,6 +475,58 @@ class TestConfigWithAByteOrderMark(_RepoCase):
                 self.assertIn(needle, result.stdout)
 
 
+class TestConfigPath(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="devflow-checks-config-"))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        (self.tmp / "repo").mkdir()
+        self.repo = GitRepo(self.tmp / "repo")
+        self.root = self.repo.commit("Initial", {
+            "app/__init__.py": init_file("2.3.1"),
+            "setup_freeze.py": setup_file("2.3.1"),
+            "app/a.py": "def a():\n    return 1  # keeps one\n",
+        })
+        self.config = self.tmp / "store" / ".claude" / "devflow.json"
+        self.config.parent.mkdir(parents=True)
+        self.config.write_text(json.dumps(CONFIG), encoding="utf-8")
+
+    def run_cli(self, check: str, config: Path | None = None) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, str(CHECKS_PATH), check, "--base", self.root,
+                               "--head", "HEAD", "--repo", str(self.repo.folder),
+                               "--config", str(config or self.config)],
+                              capture_output=True, text=True, encoding="utf-8")
+
+    def test_version_reads_the_config_at_the_path(self):
+        self.assertFalse((self.repo.folder / ".claude").exists())
+        self.repo.commit("feat: x", {"app/__init__.py": init_file("2.3.2")})
+        result = self.run_cli("version")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("changes the version in app/__init__.py 2.3.1 -> 2.3.2", result.stdout)
+        self.root = self.repo.git("rev-parse", "HEAD")
+        self.repo.commit("Release 2.4.0", {
+            "app/__init__.py": init_file("2.4.0"), "setup_freeze.py": setup_file("2.4.0")})
+        result = self.run_cli("version")
+        self.assertEqual((result.returncode, result.stdout.strip()), (0, "version: ok (1 commits)"))
+
+    def test_comments_reads_the_config_at_the_path(self):
+        self.repo.commit("feat", {"app/a.py": "def a():\n    # why\n    return 1  # keeps one\n"})
+        result = self.run_cli("comments")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('app/a.py:2: new comment "# why"', result.stdout)
+
+    def test_the_path_wins_over_the_repos_config(self):
+        self.root = self.repo.commit("Add an empty config", {".claude/devflow.json": "{}"})
+        self.repo.commit("feat: x", {"app/__init__.py": init_file("2.3.2")})
+        result = self.run_cli("version")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("changes the version in app/__init__.py", result.stdout)
+
+    def test_a_missing_config_path_says_so(self):
+        result = self.run_cli("version", self.tmp / "nowhere" / "devflow.json")
+        self.assertEqual(result.returncode, 1)
+        self.assertTrue(result.stdout.startswith("devflow_checks version:"), result.stdout)
+
+
 class TestAttributionWiring(unittest.TestCase):
     STEP = 'devflow_checks.py attribution --base "$BASE" --head "$HEAD_SHA"'
 

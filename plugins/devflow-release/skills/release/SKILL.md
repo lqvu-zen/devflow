@@ -71,10 +71,11 @@ Then check the latest published tags (`gh release list -R <repo> -L 5`) and **as
 Set every version file as the scheme says. Commit **before** building, so each build records the commit it was built from:
 
 ```bash
-git add <version files> && git commit -m "Release candidate X.Y.Z-rcN" && git push
+git add <version files> && git commit -m "Release candidate X.Y.Z-rcN"
+git push
 ```
 
-Stage deliberately: only the version files. Wait for CI to go green on this commit (`gh run watch <id> --exit-status`); the build can run meanwhile, but nothing is published until it is green.
+Run `git push` as its own call, after the commit, here and in B2: in a local-only project the guard checks a push's commits before the command runs, so a push in the commit's command is asked, not checked. Stage deliberately: only the version files. Wait for CI to go green on this commit (`gh run watch <id> --exit-status`); the build can run meanwhile, but nothing is published until it is green.
 
 ### A3. Build every artifact (hard gate)
 
@@ -140,13 +141,15 @@ Before the version commit (B2) this must print nothing. After it, it lists only 
 Set the version files to `X.Y.Z`, then commit and push:
 
 ```bash
-git add <version files> && git commit -m "Release X.Y.Z" && git push
+git add <version files> && git commit -m "Release X.Y.Z"
+git push
 ```
 
 When **Release** marks every version file numbers-only, the candidate already set them to `X.Y.Z`, so there is nothing to add and the version commit is empty:
 
 ```bash
-git commit --allow-empty -m "Release X.Y.Z" && git push
+git commit --allow-empty -m "Release X.Y.Z"
+git push
 ```
 
 Use `--allow-empty` only then: anywhere else, "nothing to commit" means a version file was not set, and is a stop. Run B1 again on the new commit, and wait for CI to go green on it.
