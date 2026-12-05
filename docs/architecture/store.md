@@ -10,7 +10,7 @@ A project can keep its devflow files (config, profile, status file, plans) in th
    - else [`pointer_file`](../../hooks/devflow_store.py) builds the pointer's path from [`common_dir`](../../hooks/devflow_store.py), and no pointer means `None` (not a devflow project);
    - else [`store_from_pointer`](../../hooks/devflow_store.py) reads the pointer's first line, which must be an absolute path to an existing folder, and the config must exist under that store's `.claude/`.
 3. **The callers:**
-   - the guard's [`main`](../../hooks/guard.py) returns exit 0 on `None`; on a store it skips the managed-files check, because the status file and plans are not in the working tree;
+   - the guard's [`main`](../../hooks/guard.py) returns exit 0 on `None`; on a store it skips GD-06 (the status file and plans are not in the working tree) and protects the store and the stores' home from shell writes;
    - session start's [`main`](../../hooks/session_start.py) reads the profile, status file and plans under the store when there is one (its `report` takes `store`), and prints a `Store:` line;
    - the plan runner calls the same [`find`](../../hooks/devflow_store.py) through `session_start`, and uses [`common_dir`](../../hooks/devflow_store.py) for its waiver token folder.
 
@@ -36,4 +36,4 @@ Adding a hook:
 
 ## Flagged / unverified
 
-- No skill writes a store, a pointer or the `devflow-store.json` manifest yet; [`home`](../../hooks/devflow_store.py) (`DEVFLOW_HOME`, else `~/.devflow`) is read only by its tests, and the manifest's fields (`root_commit`, `origin`) are only what the test fixtures write. The layout above is what the readers expect, not what a writer has been checked to produce.
+- No skill writes a store, a pointer or the `devflow-store.json` manifest yet; [`home`](../../hooks/devflow_store.py) (`DEVFLOW_HOME`, else `~/.devflow`) is read by its tests and by the guard's [`rules_from`](../../hooks/guard.py), which protects that folder in a linked project (and, when `DEVFLOW_HOME` is unset, builds `~/.devflow` from the `USERPROFILE` or `HOME` it was given rather than calling `home`), and the manifest's fields (`root_commit`, `origin`) are only what the test fixtures write. The layout above is what the readers expect, not what a writer has been checked to produce.

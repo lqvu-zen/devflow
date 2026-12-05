@@ -89,6 +89,22 @@ def file_verdict(path: str, tool: str = "Write", config=RYOS, env=ENV):
     return guard.decide(tool, {key: path, "content": "x"}, env, clean, config)
 
 
+STORE_ENV = {**ENV, "DEVFLOW_HOME": r"C:\Users\Tester\.devflow"}
+STORE = r"C:\Users\Tester\.devflow\projects\ryos"
+LINUX_STORE = "/home/tester/.devflow/projects/notes"
+
+
+def linked(command: str, tool: str = "Bash", managed=clean, config=RYOS, env=STORE_ENV,
+           store=STORE):
+    return guard.decide(tool, {"command": command}, env, managed, config, store=store)
+
+
+def linked_file(path: str, tool: str = "Edit", env=STORE_ENV, store=STORE):
+    key = "path" if tool in ("Grep", "Glob") else "file_path"
+    return guard.decide(tool, {key: path, "content": "x", "pattern": "x"}, env, clean, RYOS,
+                        store=store)
+
+
 class TestGuardRefuses(unittest.TestCase):
     def assertRefused(self, command: str, tool: str = "Bash", managed=clean) -> str:
         result = verdict(command, tool, managed)
@@ -403,6 +419,15 @@ class TestGuardSkillCommands(unittest.TestCase):
                 result = verdict(command, managed=dirty)
                 self.assertEqual(result.kind, "allow", f"{command!r} was {result}")
 
+    def test_every_skill_command_runs_in_a_linked_project(self):
+        reads = ["cat ~/.devflow/projects/ryos/docs/STATUS.md",
+                 "grep -n 'needs a human' ~/.devflow/projects/ryos/docs/plans/release-2.4.0.md",
+                 "ls ~/.devflow/projects/ryos/docs/plans"]
+        for command in SKILL_COMMANDS + reads:
+            with self.subTest(command=command[:70]):
+                result = linked(command, managed=dirty)
+                self.assertEqual(result.kind, "allow", f"{command!r} was {result}")
+
 
 class TestAnotherProject(unittest.TestCase):
     def check(self, command: str, tool: str = "Bash", managed=clean):
@@ -452,10 +477,192 @@ class TestMinimalConfig(unittest.TestCase):
         self.assertEqual(verdict("uv run ryos list", config={}).kind, "allow")
         self.assertEqual(verdict("gh release create v1", config={}).kind, "ask")
 
+    def test_an_empty_linked_config_keeps_secrets_and_the_store(self):
+        self.assertEqual(linked("cat x.pem", config={}).kind, "deny")
+        self.assertEqual(linked("rm -rf ~/.devflow/projects/ryos/docs/plans", config={}).kind,
+                         "deny")
+        self.assertEqual(linked("rm -rf build", config={}).kind, "allow")
+        self.assertEqual(linked("git checkout -- docs/STATUS.md", config={}).kind, "allow")
+        self.assertEqual(linked("gh release create v1", config={}).kind, "ask")
+
     def test_an_app_with_nothing_to_isolate_is_never_started(self):
         config = {"guard": {"app": {"commands": ["tool"]}}}
         self.assertEqual(verdict("tool run", config=config).kind, "deny")
         self.assertEqual(verdict("tool --help", config=config).kind, "allow")
+
+
+BASH_STORE_REACHES = {
+    "a variable": ("S=/c/Users/Tester/.devflow/projects/ryos; ", "$S/"),
+    "~": ("", "~/.devflow/projects/ryos/"),
+    "cd": ("cd ~/.devflow/projects/ryos && ", ""),
+    "a glob": ("", "/c/Users/Tester/.devflow/projects/r*/"),
+}
+BASH_STORE_WRITES = [
+    "rm -rf {}docs/plans",
+    "mv {}docs/STATUS.md /tmp/x",
+    "echo x > {}docs/STATUS.md",
+    "sed -i 's/a/b/' {}docs/STATUS.md",
+    "python -c \"open('{}docs/STATUS.md','w')\"",
+]
+POWERSHELL_STORE_REACHES = {
+    "a variable": ('$p = "$env:USERPROFILE\\.devflow\\projects\\ryos"; ', "$p\\"),
+    "~": ("", "~\\.devflow\\projects\\ryos\\"),
+    "cd": ("Set-Location ~/.devflow/projects/ryos; ", ""),
+    "a glob": ("", "C:\\Users\\Tester\\.devflow\\projects\\r*\\"),
+}
+POWERSHELL_STORE_WRITES = [
+    "Remove-Item -Recurse {}docs\\plans",
+    "Move-Item {}docs\\STATUS.md C:\\tmp",
+    '"x" > {}docs\\STATUS.md',
+    "sed -i 's/a/b/' {}docs\\STATUS.md",
+    "python -c \"open(r'{}docs\\STATUS.md','w')\"",
+]
+
+
+class TestStoreIsKept(unittest.TestCase):
+    def assertStoreRefused(self, command: str, tool: str = "Bash", **kwargs) -> None:
+        result = linked(command, tool, **kwargs)
+        self.assertEqual(result.kind, "deny", f"{tool}: {command!r} was {result}")
+        self.assertIn("devflow store", result.reason)
+
+    def test_shell_writes_into_the_store_are_refused(self):
+        for tool, reaches, writes in (("Bash", BASH_STORE_REACHES, BASH_STORE_WRITES),
+                                      ("PowerShell", POWERSHELL_STORE_REACHES,
+                                       POWERSHELL_STORE_WRITES)):
+            for how, (prefix, path) in reaches.items():
+                for write in writes:
+                    command = prefix + write.format(path)
+                    with self.subTest(tool=tool, how=how, command=command):
+                        self.assertStoreRefused(command, tool)
+        bash = [
+            "rm -rf ~/.devflow/projects/ryos/docs/plans",
+            "S=/c/Users/Tester/.devflow/projects/ryos; mv $S/docs/STATUS.md /tmp/x",
+            "cd ~/.devflow/projects/ryos && sed -i 's/a/b/' docs/STATUS.md",
+            "echo x > /c/Users/Tester/.devflow/projects/r*/docs/STATUS.md",
+            "rm -rf /c/Users/Tester/.devflow/projects/ry*",
+            r"""python -c "open(r'C:\Users\Tester\.devflow\projects\ryos\docs\STATUS.md','w')" """,
+            "python -c \"import glob, shutil; shutil.rmtree(glob.glob('C:/Users/Tester/.devflow/"
+            "projects/ry*')[0])\"",
+            'rm -rf "C:/Users/Tester/.devflow/projects/ryos"',
+            "rm -rf ${HOME}/.devflow/projects/ryos/docs",
+            "rm -rf $DEVFLOW_HOME/projects/ryos",
+            "sort -o ~/.devflow/projects/ryos/docs/STATUS.md docs/x.md",
+            "cp /tmp/x.md ~/.devflow/projects/ryos/docs/STATUS.md",
+            "bash -c 'rm -rf ~/.devflow/projects/ryos/docs'",
+            "rm -rf /c/Users/Tester/.dev*/projects/ryos",
+            "echo x > /c/Users/*/.devflow/projects/ryos/docs/STATUS.md",
+            "python -c \"import glob, shutil; shutil.rmtree(glob.glob('C:/Users/*/.devflow')[0])\"",
+            "rm -rf '/c/Users/Tester/.devflow/projects/ryos'",
+            "find ~/.devflow -name '*.md' -delete",
+            "tee ~/.devflow/projects/ryos/docs/STATUS.md < /dev/null",
+            "cat x.md | tee ~/.devflow/projects/ryos/docs/x.md",
+            'D=~/.devflow; rm -rf "$D/projects"',
+            "cd ~/.devflow/projects && rm -rf ryos",
+            "pushd /c/Users/Tester/.devflow && rm -rf projects",
+            "cd ~ && rm -rf .devflow",
+        ]
+        powershell = [
+            r"Remove-Item -Recurse ~\.devflow\projects\ryos",
+            '$p = "$env:USERPROFILE\\.devflow\\projects\\ryos"; Move-Item $p\\docs\\STATUS.md C:\\tmp',
+            "Set-Location ~/.devflow/projects/ryos; Set-Content docs/STATUS.md x",
+            r'"x" > ~\.devflow\projects\ryos\docs\STATUS.md',
+            "sed -i 's/a/b/' ~/.devflow/projects/ryos/docs/STATUS.md",
+            r"Remove-Item C:\Users\Tester\.devflow\projects\r*\docs",
+            r"""python -c "open(r'C:\Users\Tester\.devflow\projects\ryos\docs\STATUS.md','w')" """,
+            r"Remove-Item $env:DEVFLOW_HOME\projects\ryos",
+            r"Copy-Item C:\tmp\x.md $env:USERPROFILE\.devflow\projects\ryos\docs\STATUS.md",
+            r"cmd /c rmdir /s /q %USERPROFILE%\.devflow\projects\ryos",
+            r'"x" > C:\Users\T*\.devflow\projects\ryos\docs\STATUS.md',
+            r"Remove-Item 'C:\Users\Tester\.devflow\projects\ryos' -Recurse",
+        ]
+        for tool, commands in (("Bash", bash), ("PowerShell", powershell)):
+            for command in commands:
+                with self.subTest(tool=tool, command=command):
+                    self.assertStoreRefused(command, tool)
+        self.assertStoreRefused("rm -rf $HOME/.devflow/projects/notes/plans", config=NOTES,
+                                env=LINUX_ENV, store=LINUX_STORE)
+
+    def test_a_store_outside_the_home_is_kept_by_its_own_root(self):
+        store = r"E:\stores\ryos"
+        for tool, command in (
+                ("Bash", "S=/e/stores/ryos; rm -rf $S/docs"),
+                ("Bash", "cd /e/stores/ryos && rm -rf docs"),
+                ("Bash", "rm -rf /e/stores/r*/docs"),
+                ("Bash", "echo x > /e/st*/ryos/docs/STATUS.md"),
+                ("Bash", "python -c \"import glob, shutil; shutil.rmtree(glob.glob('E:/st*/ryos')[0])\""),
+                ("PowerShell", r'$p = "E:\stores\ryos"; Remove-Item $p\docs'),
+                ("PowerShell", r"Set-Location E:\stores\ryos; Remove-Item docs"),
+                ("PowerShell", r"Remove-Item E:\stores\r*\docs"),
+                ("PowerShell", r'"x" > E:\st*\ryos\docs\STATUS.md')):
+            with self.subTest(tool=tool, command=command):
+                self.assertStoreRefused(command, tool, store=store)
+        self.assertEqual(linked("cat /e/stores/ryos/docs/STATUS.md", store=store).kind, "allow")
+
+    def test_real_data_globs_are_allowed_in_repo_and_linked(self):
+        for command in ("echo x > /c/Users/*/AppData/Roaming/RYOS/x",
+                        "python -c \"import glob, shutil; shutil.rmtree(glob.glob("
+                        "'C:/Users/*/AppData/Roaming/RYOS')[0])\""):
+            with self.subTest(command=command):
+                self.assertEqual(linked(command).kind, "allow")
+                self.assertEqual(verdict(command, env=STORE_ENV).kind, "allow")
+
+    def test_a_substitution_into_the_store_names_the_store(self):
+        self.assertStoreRefused("X=$(rm -rf ~/.devflow/projects/ryos/docs)")
+        self.assertStoreRefused("$x = $(Remove-Item ~\\.devflow\\projects\\ryos\\docs)",
+                                "PowerShell")
+
+    def test_the_home_holding_the_stores_is_kept(self):
+        self.assertStoreRefused("rm -rf ~/.devflow")
+        self.assertStoreRefused("rm -rf ~/.devflow/projects/other")
+
+    def test_a_read_feeding_a_write_names_the_store(self):
+        result = linked("ls ~/.devflow/projects/ryos | xargs rm")
+        self.assertEqual(result.kind, "deny")
+        self.assertIn("devflow store", result.reason)
+        self.assertNotIn("real data", result.reason)
+
+    def test_reading_the_store_is_allowed(self):
+        for tool, command in (
+                ("Bash", "cat ~/.devflow/projects/ryos/docs/STATUS.md"),
+                ("Bash", "ls ~/.devflow/projects/ryos/docs/plans"),
+                ("Bash", "grep -n 'Step 17' ~/.devflow/projects/ryos/docs/plans/release-2.4.0.md"),
+                ("Bash", "cd ~/.devflow/projects/ryos && cat docs/STATUS.md"),
+                ("Bash", "cat /c/Users/Tester/.devflow/projects/ryos/docs/STATUS.md | head -5"),
+                ("PowerShell", r"Get-Content ~\.devflow\projects\ryos\docs\STATUS.md"),
+                ("Bash", "cp ~/.devflow/projects/ryos/docs/STATUS.md /tmp/s.md")):
+            with self.subTest(tool=tool, command=command):
+                result = linked(command, tool)
+                self.assertEqual(result.kind, "allow", f"{command!r} was {result}")
+        for tool in ("Read", "Grep", "Glob"):
+            with self.subTest(tool=tool):
+                self.assertEqual(linked_file(STORE + r"\docs\STATUS.md", tool).kind, "allow")
+
+    def test_the_file_tools_edit_the_store(self):
+        plan = STORE + r"\docs\plans\release-2.4.0.md"
+        for tool in ("Edit", "Write", "MultiEdit"):
+            with self.subTest(tool=tool):
+                self.assertEqual(linked_file(plan, tool).kind, "allow")
+        for tool in ("Edit", "Write"):
+            with self.subTest(tool=tool, path="devflow.json"):
+                result = linked_file(STORE + r"\.claude\devflow.json", tool)
+                self.assertEqual(result.kind, "ask")
+                self.assertIn("devflow.json", result.reason)
+        for path in (STORE + r"\.claude\.\devflow.json", STORE + r"\docs\..\.claude\devflow.json"):
+            with self.subTest(path=path):
+                self.assertEqual(linked_file(path).kind, "ask")
+
+    def test_git_discards_are_not_refused_because_of_the_store(self):
+        for command in ("git reset --hard", "git clean -fd", "git checkout -- .", "git stash",
+                        "git restore docs/STATUS.md", "git checkout -- docs/plans"):
+            with self.subTest(command=command):
+                self.assertEqual(linked(command, managed=dirty).kind, "allow")
+
+    def test_a_root_that_holds_the_project_is_not_protected(self):
+        env = {**ENV, "DEVFLOW_HOME": r"D:\work", "CLAUDE_PROJECT_DIR": r"D:\work\RYOS"}
+        store = r"D:\work\stores\ryos"
+        self.assertEqual(linked("cd D:/work/RYOS && rm -rf dist/* build", env=env,
+                                store=store).kind, "allow")
+        self.assertStoreRefused("rm -rf D:/work/stores/ryos/docs", env=env, store=store)
 
 
 BOARD = {"designer": "Sonnet, medium", "reviewer": "Sonnet, medium", "builder": "Opus, high",
@@ -1066,8 +1273,43 @@ class TestLinkedStore(unittest.TestCase):
         link(project / ".git", make_store(self.home / "projects" / "clone", RYOS))
         linked = self.run_hook(project, discard)
         self.assertEqual((linked.returncode, linked.stdout, linked.stderr), (0, "", ""))
-        self.assertEqual(self.run_hook(project, {"tool_name": "Bash", "tool_input": {
-            "command": "git reset --hard"}}).returncode, 2)
+        reset = self.run_hook(project, {"tool_name": "Bash", "tool_input": {
+            "command": "git reset --hard"}})
+        self.assertEqual((reset.returncode, reset.stdout, reset.stderr), (0, "", ""))
+
+    def test_the_hook_keeps_the_store(self):
+        project = self.linked("kept", RYOS)
+        store = self.home / "projects" / "kept"
+        removal = self.run_hook(project, {"tool_name": "Bash", "tool_input": {
+            "command": f"rm -rf {store.as_posix()}/docs/plans"}})
+        self.assertEqual(removal.returncode, 2)
+        self.assertIn("devflow store", removal.stderr)
+        edit = self.run_hook(project, {"tool_name": "Edit", "tool_input": {
+            "file_path": str(store / ".claude" / "devflow.json"), "old_string": "a",
+            "new_string": "b"}})
+        self.assertEqual(edit.returncode, 0)
+        self.assertEqual(json.loads(edit.stdout)["hookSpecificOutput"]["permissionDecision"], "ask")
+        read = self.run_hook(project, {"tool_name": "Read", "tool_input": {
+            "file_path": str(store / "docs" / "STATUS.md")}})
+        self.assertEqual((read.returncode, read.stdout, read.stderr), (0, "", ""))
+
+    @unittest.skipUnless(shutil.which("git"), "needs git")
+    def test_reset_hard_is_not_refused_for_plans_changed_in_the_store(self):
+        project = self.base / "resetclone"
+        project.mkdir()
+        git = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run(git + ["init", "-q"], cwd=project, check=True, capture_output=True)
+        (project / "README.md").write_text("x\n", encoding="utf-8")
+        subprocess.run(git + ["add", "README.md"], cwd=project, check=True, capture_output=True)
+        subprocess.run(git + ["commit", "-q", "-m", "x"], cwd=project, check=True, capture_output=True)
+        store = make_store(self.home / "projects" / "resetclone", RYOS)
+        (store / "docs" / "plans").mkdir(parents=True)
+        (store / "docs" / "plans" / "p.md").write_text("# Plan\n", encoding="utf-8")
+        link(project / ".git", store)
+        (store / "docs" / "plans" / "p.md").write_text("# Plan\n\nedited\n", encoding="utf-8")
+        reset = self.run_hook(project, {"tool_name": "Bash", "tool_input": {
+            "command": "git reset --hard"}})
+        self.assertEqual((reset.returncode, reset.stdout, reset.stderr), (0, "", ""))
 
 
 if __name__ == "__main__":

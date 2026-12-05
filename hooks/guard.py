@@ -31,6 +31,8 @@ class Places(NamedTuple):
     keys: tuple[str, ...]
     refs: dict[str, str]
     project: str = ""
+    store: str = ""
+    stores_home: str = ""
 
 
 class App(NamedTuple):
@@ -67,6 +69,8 @@ class Rules(NamedTuple):
     ask_release: bool
     release_stamp: Stamp | None = None
     project_dir: str = ""
+    linked: bool = False
+    store_names: str = ""
 
 
 class Location:
@@ -148,6 +152,7 @@ _DRIVE = re.compile(r"(?<![\w.:/~$-])/([a-z])(?=/|$|[\s\"'`;|&)])")
 _REF = re.compile(r"%(\w+)%|\$\{env:(\w+)\}|\$env:(\w+)|\$\{(\w+)\}|\$(\w+)", re.IGNORECASE)
 _TILDE = re.compile(r"(?<![\w/.~-])~(?=[/\\]|$|[\s\"'])")
 _BASH_ASSIGN = re.compile(r"^([A-Za-z_]\w*)=(.*)$", re.DOTALL)
+_PATH_TOKEN = re.compile(r"[^\s()',;\"`=]+")
 _PS_ASSIGN = re.compile(r"^\s*\$(?:env:)?(\w+)\s*=(?!=)\s*(.*)$", re.DOTALL | re.IGNORECASE)
 
 
@@ -274,7 +279,28 @@ def _stamp_from(config: Any) -> Stamp | None:
     return Stamp(path, binds, gate.strip())
 
 
-def rules_from(config: Mapping[str, Any], env: Mapping[str, str]) -> Rules:
+def _protected_root(value: str, project: str) -> str:
+    root = normalise(value).rstrip("/")
+    if not root or (project and (project == root or project.startswith(root + "/"))):
+        return ""
+    return root
+
+
+def _store_places(store: str | Path | None, env: Mapping[str, str], refs: Mapping[str, str],
+                  project: str) -> tuple[str, str, str]:
+    if store is None:
+        return "", "", ""
+    if env.get(devflow_store.HOME_ENV) or not refs.get("HOME"):
+        home = str(devflow_store.home(env))
+    else:
+        home = refs["HOME"] + "/.devflow"
+    kept = [(value, _protected_root(value, project)) for value in (str(store), home)]
+    names = ", ".join(value for value, root in kept if root)
+    return kept[0][1], kept[1][1], names
+
+
+def rules_from(config: Mapping[str, Any], env: Mapping[str, str],
+               store: str | Path | None = None) -> Rules:
     guard_config = config.get("guard") if isinstance(config.get("guard"), Mapping) else {}
     real_entries = _strings(guard_config.get("real_data"))
     secret_dirs = _strings(guard_config.get("secret_dirs"))
@@ -284,10 +310,13 @@ def rules_from(config: Mapping[str, Any], env: Mapping[str, str]) -> Rules:
         extensions = list(DEFAULT_SECRET_EXTENSIONS)
     app = _app_from(guard_config.get("app"))
     refs = refs_from_env(env, _ref_names(real_entries + secret_dirs)
-                         + list(app.isolate_env if app else ()))
+                         + list(app.isolate_env if app else ())
+                         + ([devflow_store.HOME_ENV] if store is not None else []))
     project = normalise(env.get("CLAUDE_PROJECT_DIR") or "")
+    project = posixpath.normpath(project) if project else ""
+    store_root, stores_home, store_names = _store_places(store, env, refs, project)
     places = Places(roots_from(real_entries, refs), roots_from(secret_dirs, refs), refs,
-                    posixpath.normpath(project) if project else "")
+                    project, store_root, stores_home)
     if extensions:
         alternatives = "|".join(re.escape(e) for e in extensions)
         key_word = re.compile(rf"^.*[\w-]\.({alternatives})$", re.IGNORECASE)
@@ -334,7 +363,13 @@ def rules_from(config: Mapping[str, Any], env: Mapping[str, str]) -> Rules:
         ask_release=guard_config.get("ask_release", True) is not False,
         release_stamp=_stamp_from(guard_config.get("release_stamp")),
         project_dir=env.get("CLAUDE_PROJECT_DIR") or "",
+        linked=store is not None,
+        store_names=store_names,
     )
+
+
+def store_roots(places: Places) -> tuple[str, ...]:
+    return tuple(root for root in (places.store, places.stores_home) if root)
 
 
 def names_place(text: str, roots: tuple[str, ...] | list[str]) -> bool:
@@ -833,9 +868,13 @@ def _copy_destination(name: str, args: list[str]) -> str | None:
     return positional[-1] if len(positional) > 1 else None
 
 
+def _reaches(text: str, roots: tuple[str, ...], globbed: tuple[str, ...]) -> bool:
+    return names_place(text, roots) or glob_names_place(text, globbed)
+
+
 def is_read_only(words: list[str], redirects: list[str], places: Places,
-                 self_guarding: tuple[str, ...] = ()) -> bool:
-    if any(names_place(flat(r), places.real_data) for r in redirects):
+                 self_guarding: tuple[str, ...] = (), globbed: tuple[str, ...] = ()) -> bool:
+    if any(_reaches(flat(r), places.real_data, globbed) for r in redirects):
         return False
     if not words:
         return True
@@ -845,10 +884,11 @@ def is_read_only(words: list[str], redirects: list[str], places: Places,
     name = command_name(words[0])
     if name == "xargs":
         inner = _after_xargs(words)
-        return bool(inner) and is_read_only(inner, [], places, self_guarding)
+        return bool(inner) and is_read_only(inner, [], places, self_guarding, globbed)
     if name in COPIES:
         destination = _copy_destination(name, words[1:])
-        return destination is not None and not names_place(flat(destination), places.real_data)
+        return destination is not None and not _reaches(flat(destination), places.real_data,
+                                                        globbed)
     if name not in READ_ONLY:
         return False
     if name == "find" and any(w.lower() in FIND_ACTIONS for w in words):
@@ -856,9 +896,9 @@ def is_read_only(words: list[str], redirects: list[str], places: Places,
     if name == "sort":
         for index, word in enumerate(words):
             if word in ("-o", "--output") and index + 1 < len(words):
-                if names_place(flat(words[index + 1]), places.real_data):
+                if _reaches(flat(words[index + 1]), places.real_data, globbed):
                     return False
-            if word.startswith("--output=") and names_place(flat(word), places.real_data):
+            if word.startswith("--output=") and _reaches(flat(word), places.real_data, globbed):
                 return False
     return True
 
@@ -1277,13 +1317,34 @@ def _cd_target(words: list[str]) -> str | None:
     return args[0] if args else None
 
 
+def _names_roots(roots: tuple[str, ...], text: str, body: str, located: list[str],
+                 location: Location) -> bool:
+    return (names_place(text, roots) or names_place(body, roots)
+            or names_place(flat(" ".join(located)), roots)
+            or (location.absolute is not None and names_place(location.absolute, roots))
+            or any(glob_names_place(w, roots) for w in located))
+
+
+def _globs_reach(roots: tuple[str, ...], text: str, body: str) -> bool:
+    return any(glob_names_place(t, roots) for t in _PATH_TOKEN.findall(text + " " + body))
+
+
+def store_message(rules: Rules) -> str:
+    return (f"guard.py refused: this writes to, moves or deletes something in the devflow store "
+            f"({rules.store_names}), which holds the status file, plans and behaviour map outside "
+            "git, so nothing can restore them. Read it with a read-only command; change its files "
+            "with Edit or Write.")
+
+
 def _segment_verdict(segment: Segment, rules: Rules, assigned: dict[str, str],
-                     dirty: Callable[[], list[str]], tainted_in: bool,
-                     location: Location) -> tuple[Verdict, bool]:
+                     dirty: Callable[[], list[str]], tainted_in: str,
+                     location: Location) -> tuple[Verdict, str]:
     places = rules.places
+    kept = store_roots(places)
+    protected = places._replace(real_data=places.real_data + kept)
     set_name = set_outside_cmd(segment, rules.set_names)
     if set_name:
-        return Verdict("deny", set_message(set_name, rules)), False
+        return Verdict("deny", set_message(set_name, rules)), ""
     before = dict(assigned)
     words, _assigned_here = assignments(segment, places.refs, assigned)
     expanded = [expand_refs(w, places.refs, before) for w in words]
@@ -1298,58 +1359,64 @@ def _segment_verdict(segment: Segment, rules: Rules, assigned: dict[str, str],
             or any(glob_names_place(w, places.keys) for w in spelled):
         return Verdict("deny", f"guard.py refused: this names a secret ({rules.secret_names}). "
                                f"{rules.maintainer} keeps it; Claude never reads, copies or uses "
-                               "it."), False
+                               "it."), ""
     if name in CD_COMMANDS:
         target = _cd_target(expanded)
         location.change(flat(target) if target is not None else None)
         if location.absolute is not None and names_place(location.absolute, places.keys):
             return Verdict("deny", "guard.py refused: this enters a secrets folder. "
                                    f"{rules.maintainer} keeps it; Claude never reads, copies or "
-                                   "uses it."), False
-        return ALLOW, False
+                                   "uses it."), ""
+        return ALLOW, ""
     reserved = maintainer_only(expanded, rules)
     if reserved:
         return Verdict("deny", f"guard.py refused: `{reserved}` is {rules.maintainer}'s to run, "
-                               "never Claude's."), False
+                               "never Claude's."), ""
     if not expanded and segment.substitution and any(
             names_place(flat(v), places.real_data) for v in values):
         return Verdict("deny", f"guard.py refused: a command substitution touching "
                                f"{rules.name}'s real data; read it with a read-only command "
-                               "instead."), False
+                               "instead."), ""
+    if not expanded and segment.substitution and any(
+            names_place(flat(v), kept) or _globs_reach(kept, flat(v), "") for v in values):
+        return Verdict("deny", store_message(rules)), ""
     located = expanded[:1] + [location.resolve(flat(w)) for w in expanded[1:]]
     located_redirects = [location.resolve(flat(r)) for r in redirects]
-    names_real = (names_place(text, places.real_data) or names_place(body, places.real_data)
-                  or names_place(flat(" ".join(located + located_redirects)), places.real_data)
-                  or (location.absolute is not None
-                      and names_place(location.absolute, places.real_data))
-                  or any(glob_names_place(w, places.real_data)
-                         for w in located + located_redirects))
-    tainted_out = False
+    names_store = (_names_roots(kept, text, body, located + located_redirects, location)
+                   or _globs_reach(kept, text, body))
+    names_real = names_store or _names_roots(places.real_data, text, body,
+                                             located + located_redirects, location)
+    tainted_out = ""
     if expanded and (names_real or tainted_in):
         if name in ("git", "gh"):
             pass
         elif not body and not (segment.substitution and names_real) and is_read_only(
-                located, located_redirects, places, rules.self_guarding):
-            tainted_out = True
+                located, located_redirects, protected, rules.self_guarding, kept):
+            tainted_out = "store" if names_store else ("real" if names_real else tainted_in)
+        elif names_store or (tainted_in == "store" and not names_real):
+            return Verdict("deny", store_message(rules)), ""
         else:
             return Verdict("deny", f"guard.py refused: this writes to, or runs something on, "
                                    f"{rules.name}'s real data ({rules.real_data_names}). Only "
                                    "reads and copies out of it are allowed; work on a copy in a "
-                                   "scratch folder."), False
+                                   "scratch folder."), ""
+    hidden = places.real_data + ((places.store,) if places.store else ())
     if (expanded and segment.substitution and not names_real and name not in ("git", "gh")
-            and hides_real_data(text, places.real_data)
-            and not is_read_only(located, located_redirects, places, rules.self_guarding)):
+            and hides_real_data(text, hidden)
+            and not is_read_only(located, located_redirects, protected, rules.self_guarding,
+                                 kept)):
         return Verdict("deny", f"guard.py refused: a command substitution may be building a "
                                f"path into {rules.name}'s real data ({rules.real_data_names}); "
-                               "write the path out in full so it can be checked."), False
+                               "write the path out in full so it can be checked."), ""
     if rules.app is not None and starts_app(expanded, rules.app):
         app = rules.app
         if not app.isolate_env or any(_not_isolated(assigned.get(v), app, places)
                                       for v in app.isolate_env):
-            return Verdict("deny", app_message(rules)), False
-    reason = reverts_managed_files(expanded, dirty, location.relative, rules)
+            return Verdict("deny", app_message(rules)), ""
+    reason = None if rules.linked else reverts_managed_files(expanded, dirty, location.relative,
+                                                              rules)
     if reason:
-        return Verdict("deny", reason), False
+        return Verdict("deny", reason), ""
     what = publishing(expanded) if rules.release_stamp is not None else None
     if what:
         try:
@@ -1358,7 +1425,7 @@ def _segment_verdict(segment: Segment, rules: Rules, assigned: dict[str, str],
             refusal = (f"guard.py refused: `{what}` publishes, and the pass stamp could not be "
                        f"checked ({type(error).__name__}: {error}).")
         if refusal:
-            return Verdict("deny", refusal), False
+            return Verdict("deny", refusal), ""
     ask = release_ask(expanded, rules.maintainer) if rules.ask_release else None
     if ask:
         return Verdict("ask", ask), tainted_out
@@ -1369,11 +1436,11 @@ def command_verdict(command: str, shell: str, rules: Rules,
                     managed_dirty: Callable[[], list[str]]) -> Verdict:
     assigned: dict[str, str] = {}
     location = Location(rules.places.project)
-    tainted = False
+    tainted = ""
     asked: Verdict | None = None
     for segment in segments(command, shell):
         verdict, tainted_out = _segment_verdict(segment, rules, assigned, managed_dirty,
-                                                tainted and segment.piped, location)
+                                                tainted if segment.piped else "", location)
         if verdict.kind == "deny":
             return verdict
         if verdict.kind == "ask" and asked is None:
@@ -1400,12 +1467,19 @@ def file_verdict(path: str, rules: Rules, reading: bool = False) -> Verdict:
     if names_place(form, places.real_data):
         return Verdict("deny", f"guard.py refused: this file is in {rules.name}'s real data "
                                f"({rules.real_data_names}). Work on a copy in a scratch folder.")
+    tidy = posixpath.normpath(form)
+    if tidy.endswith("/.claude/devflow.json") and any(
+            tidy.startswith(root + "/") for root in store_roots(places)):
+        return Verdict("ask", f"guard.py asks: {path} is the devflow store's config (the guard's "
+                              f"rules and the model board); {rules.maintainer} approves a change "
+                              "to it.")
     return ALLOW
 
 
 def decide(tool_name: str, tool_input: Mapping, env: Mapping[str, str],
-           managed_dirty: Callable[[], list[str]], config: Mapping[str, Any]) -> Verdict:
-    rules = rules_from(config, env)
+           managed_dirty: Callable[[], list[str]], config: Mapping[str, Any],
+           store: str | Path | None = None) -> Verdict:
+    rules = rules_from(config, env, store)
     if tool_name in ("Bash", "PowerShell"):
         command = tool_input.get("command") or ""
         shell = "bash" if tool_name == "Bash" else "powershell"
@@ -1459,7 +1533,7 @@ def main() -> int:
         else:
             dirty = lambda: []
         verdict = decide(data.get("tool_name", ""), data.get("tool_input") or {}, os.environ,
-                         dirty, config)
+                         dirty, config, store=found.store)
     except Exception as error:
         verdict = Verdict("ask", f"guard.py failed: {type(error).__name__}: {error} -- not checked")
     if verdict.kind == "deny":
