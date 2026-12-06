@@ -32,7 +32,7 @@ Adding a board role or phase:
 1. Add the key to [`BOARD_KEYS`](../../tools/model_check.py) in the order the board shows it, and to [`PHASES`](../../tools/model_check.py) or [`GENERAL`](../../tools/model_check.py) when it is not an agent's own role.
 2. Add it, as `default`, to the `models` board in `templates/devflow.json` and devflow's own `.claude/devflow.json`; `TestRealPins.test_the_shipped_boards_are_all_default_and_parse_clean` requires both to list every key in order.
 3. Name what the skill passes on that call by the row, not a literal, in every skill that makes the call, in the same words (`TestModelRules` in `tests/test_skills.py`).
-4. Test the default, a board move, any floor and the check-mode verdict with the board fixtures in `tests/test_model_check.py`, and update the model rows of `docs/BEHAVIOUR.md`.
+4. Test the default, a board move, any floor and the check-mode verdict with the board fixtures in `tests/test_model_check.py`, and update the model rows of `docs/behaviour/workflow-models.md`.
 
 ## Gotchas
 

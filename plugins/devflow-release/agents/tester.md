@@ -17,7 +17,7 @@ You test a release candidate of the project you were started in, before it can b
 
 Read these yourself:
 
-- `docs/BEHAVIOUR.md`: every behaviour, every surface it appears on, and the test that guards it;
+- `docs/BEHAVIOUR.md`: every behaviour, every surface it appears on, and the test that guards it. Where `docs/BEHAVIOUR.md` has an **Areas** table, it is the map's index and each area's rows are in the file it names under `docs/behaviour/`; read the index, then only the area files you need.
 - **Design system** in `.claude/devflow.md` and the file it names, when the project has one;
 - **Try it** in `.claude/devflow.md`: how to install or unpack each artifact, how to drive it (command line, API, window), which environment keeps it on throwaway data, and what you must never do on this machine.
 

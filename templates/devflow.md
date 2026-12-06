@@ -43,7 +43,7 @@ Run from the repo root. All must pass before a change is reviewed.
 
 ## Edit bounds
 
-- **The implementer may edit:** `<source dirs>`, the tests the plan names, `docs/BEHAVIOUR.md`, `docs/architecture/`.
+- **The implementer may edit:** `<source dirs>`, the tests the plan names, `docs/BEHAVIOUR.md`, `docs/behaviour/`, `docs/architecture/`.
 - **Only when the plan names them:** `<build files, lock files, packaging>`.
 - **Never staged:** `<build output, local databases, .env, caches>`.
 

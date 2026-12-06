@@ -31,7 +31,7 @@ Adding a check:
 3. Add a step to `templates/ci-devflow.yml` and `.github/workflows/test.yml`, and to the job's name in both.
 4. In `skills/setup/SKILL.md`, extend the CI condition in §4 when the new check can be the only reason to copy the tool.
 5. Test it in `tests/test_checks.py` on real throwaway repositories (the `GitRepo` helper), and add a wiring test that both CI files run it and both configs set it, as `TestAttributionWiring` and `TestDocsWiring` do.
-6. Add its row to the CK rows of `docs/BEHAVIOUR.md`, add its name to the `devflow_checks.py` line of `CLAUDE.md`'s Commands, and name it in the profile's **Where things live** row for the CI check.
+6. Add its row to the CK rows of `docs/behaviour/ci-check.md`, add its name to the `devflow_checks.py` line of `CLAUDE.md`'s Commands, and name it in the profile's **Where things live** row for the CI check.
 7. Decide whether local-only mode runs it before a push: add it to [`PUSH_CHECKS`](../../hooks/guard.py) when it judges the pushed commits from the config alone and stays fast (all of them together must finish inside [`PUSH_CHECK_SECONDS`](../../hooks/guard.py)); leave it out when it reads the working tree (`anchors`) or is an opt-out a push should not stop on (`attribution`). Add a case to `TestPushChecks` in `tests/test_guard.py` when it joins.
 
 ## Gotchas

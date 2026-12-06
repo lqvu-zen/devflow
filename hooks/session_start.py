@@ -393,7 +393,13 @@ def needs(text: str) -> tuple[list[int], list[tuple[str, int]], bool]:
 
 
 BEHAVIOUR_MAP = "docs/BEHAVIOUR.md"
+BEHAVIOUR_AREAS = "docs/behaviour"
 CHANGELOG = "CHANGELOG.md"
+
+
+def _is_map_path(path: str) -> bool:
+    path = path.rstrip("/")
+    return path in (BEHAVIOUR_MAP, BEHAVIOUR_AREAS) or path.startswith(BEHAVIOUR_AREAS + "/")
 
 
 def step_files(text: str, layout: Layout = DEFAULT_LAYOUT) -> list[str]:
@@ -402,7 +408,7 @@ def step_files(text: str, layout: Layout = DEFAULT_LAYOUT) -> list[str]:
         path = raw.strip().replace("\\", "/")
         while path.startswith("./"):
             path = path[2:]
-        if not path or path in (BEHAVIOUR_MAP, CHANGELOG) or layout.is_managed_path(path.rstrip("/")):
+        if not path or path == CHANGELOG or _is_map_path(path) or layout.is_managed_path(path.rstrip("/")):
             continue
         if path not in files:
             files.append(path)

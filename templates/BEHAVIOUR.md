@@ -11,6 +11,7 @@ Each entry is one line the user would recognise, **every surface** it appears on
 - **A feature adds its entries** in the same change, with the surfaces it reaches.
 - **Test names are exact.** Format: `<test file>::<Class>::<test>`. A bare class name means every test in that class applies. `<gate>::<case>` is a case of the release gate, which runs on built artifacts, not in CI.
 - **A check usually covers one surface.** Where a test covers only some of the surfaces, the Guarded-by cell says which, e.g. "(W only)". The surfaces it does not name are unguarded, and the last section lists them.
+- **When the map grows too large to read whole,** make this file the index: keep How to use it, Surfaces, Escapes, Harness escapes and the backlog here, add an `## Areas` table (`| Area | File | Rows |`) naming each `docs/behaviour/<area>.md` and the row IDs it holds, and move each area's table there.
 
 ## Surfaces
 

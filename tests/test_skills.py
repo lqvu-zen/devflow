@@ -1182,12 +1182,17 @@ def _high_designer_lines() -> list[str]:
 ABOVE_THE_CAP = re.compile(r"\bhigh effort\b|\bat high\b|\bopus, high\b|\(high\b", re.IGNORECASE)
 
 
-def _above_the_cap_lines() -> list[str]:
+def _above_the_cap_paths() -> list[Path]:
     paths = _skill_mds() + _agent_files()
     paths += [ROOT / "README.md", ROOT / "CLAUDE.md", ROOT / ".claude" / "devflow.md"]
     paths += sorted((ROOT / "templates").glob("*.md")) + [ROOT / "docs" / "BEHAVIOUR.md"]
+    paths += sorted((ROOT / "docs" / "behaviour").glob("*.md"))
+    return paths
+
+
+def _above_the_cap_lines() -> list[str]:
     found = []
-    for path in paths:
+    for path in _above_the_cap_paths():
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if ABOVE_THE_CAP.search(line):
                 found.append(f"{path.relative_to(ROOT).as_posix()}:{number}")
@@ -1244,6 +1249,15 @@ class TestModelRules(unittest.TestCase):
 
     def test_no_line_gives_a_default_above_opus_medium(self):
         self.assertEqual(_above_the_cap_lines(), [])
+
+    def test_the_cap_lint_reads_the_map_index_and_every_area_file(self):
+        read = {path.relative_to(ROOT).as_posix() for path in _above_the_cap_paths()}
+        areas = sorted((ROOT / "docs" / "behaviour").glob("*.md"))
+        self.assertTrue(areas)
+        self.assertIn("docs/BEHAVIOUR.md", read)
+        for path in areas:
+            with self.subTest(path.name):
+                self.assertIn(path.relative_to(ROOT).as_posix(), read)
 
     def test_the_model_line_is_in_the_plan_template_and_the_project_manager(self):
         self.assertIn("**Model:**", (TEMPLATES / "plan.md").read_text(encoding="utf-8"))
@@ -2814,6 +2828,184 @@ class TestTestsNameTheBreak(unittest.TestCase):
     def test_fix_bugs_review_asks_for_the_break(self):
         self.assertIn("would go red under its `Fails if:` change", _subsection(FIX_BUG, "### 5."))
         self.assertNotIn("genuinely covers the bug", FIX_BUG.read_text(encoding="utf-8"))
+
+
+MAP_ROW = re.compile(r"^\| \*\*([A-Z]+-\d+)\*\*", re.MULTILINE)
+
+
+def _map_row_ids(path: Path) -> list[str]:
+    return MAP_ROW.findall(path.read_text(encoding="utf-8"))
+
+
+def _expanded_rows_cell(cell: str) -> list[str]:
+    found = []
+    for part in cell.split(", "):
+        bounds = part.strip().split(" to ")
+        prefix, first = bounds[0].rsplit("-", 1)
+        last = bounds[-1].rsplit("-", 1)[1]
+        found += [f"{prefix}-{number:02d}" for number in range(int(first), int(last) + 1)]
+    return found
+
+
+def _areas_table(index: Path) -> dict[str, list[str]] | None:
+    lines = index.read_text(encoding="utf-8").splitlines()
+    if "## Areas" not in lines:
+        return None
+    table: dict[str, list[str]] = {}
+    for line in lines[lines.index("## Areas") + 1:]:
+        if line.startswith("## "):
+            break
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if line.startswith("|") and len(cells) == 3 and cells[1].startswith("`docs/behaviour/"):
+            table[cells[1].strip("`")] = _expanded_rows_cell(cells[2])
+    return table
+
+
+def _map_problems(root: Path) -> list[str]:
+    index = root / "docs" / "BEHAVIOUR.md"
+    areas = {
+        path.relative_to(root).as_posix(): path
+        for path in sorted((root / "docs" / "behaviour").glob("*.md"))
+    }
+    held = {"docs/BEHAVIOUR.md": _map_row_ids(index)}
+    held.update({name: _map_row_ids(path) for name, path in areas.items()})
+    problems = []
+    seen: set[str] = set()
+    for ids in held.values():
+        for found in ids:
+            if found in seen and f"duplicate ID {found}" not in problems:
+                problems.append(f"duplicate ID {found}")
+            seen.add(found)
+    table = _areas_table(index)
+    if table is None:
+        return problems + [f"{name} is not in the index" for name in areas]
+    if held["docs/BEHAVIOUR.md"]:
+        problems.append("docs/BEHAVIOUR.md holds rows beside an Areas table")
+    for name in areas:
+        if name not in table:
+            problems.append(f"{name} is not in the index")
+    for name, listed in table.items():
+        if name not in areas:
+            problems.append(f"{name} is named in the index but missing")
+            continue
+        for found in held[name]:
+            if found not in listed:
+                problems.append(f"{name} holds {found} but its Rows cell does not")
+        for found in listed:
+            if found not in held[name]:
+                problems.append(f"{name}: Rows cell lists {found}, which it does not hold")
+    return problems
+
+
+def _map_row(identifier: str) -> str:
+    return f"| **{identifier}** A behaviour. | SK | untested |\n"
+
+
+def _map_index(areas: str = "") -> str:
+    return "# Map\n\n## Surfaces\n\n" + areas + "\n## Escapes\n"
+
+
+def _areas_table_text(*entries: tuple[str, str]) -> str:
+    lines = ["## Areas", "", "| Area | File | Rows |", "| --- | --- | --- |"]
+    lines += [f"| {name} | `{path}` | {rows} |" for name, path, rows in entries]
+    return "\n".join(lines) + "\n"
+
+
+MAP_RULE = (
+    "Where `docs/BEHAVIOUR.md` has an **Areas** table, it is the map's index and each area's rows are in the file"
+    " it names under `docs/behaviour/`; read the index, then only the area files you need."
+)
+MAP_FINDERS = (
+    ADD_FEATURE,
+    FIX_BUG,
+    BRAINSTORM,
+    ROOT / "agents" / "locator.md",
+    ROOT / "agents" / "implementer.md",
+    ROOT / "agents" / "reviewer.md",
+    ROOT / "agents" / "planner.md",
+    RELEASE_PLUGIN / "agents" / "tester.md",
+)
+
+
+class TestBehaviourMap(unittest.TestCase):
+    def test_devflows_map_has_no_problems(self):
+        self.assertTrue(sorted((ROOT / "docs" / "behaviour").glob("*.md")))
+        self.assertEqual(_map_problems(ROOT), [])
+
+    def test_the_template_is_a_one_file_map(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            _write(root / "docs" / "BEHAVIOUR.md", (TEMPLATES / "BEHAVIOUR.md").read_text(encoding="utf-8"))
+            self.assertEqual(_map_problems(root), [])
+            self.assertIsNone(_areas_table(root / "docs" / "BEHAVIOUR.md"))
+
+    def test_a_duplicate_id_is_named(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            _write(root / "docs" / "BEHAVIOUR.md", _map_index() + _map_row("AA-01") + _map_row("AA-01"))
+            self.assertEqual(_map_problems(root), ["duplicate ID AA-01"])
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            table = _areas_table_text(("One", "docs/behaviour/one.md", "AA-01"), ("Two", "docs/behaviour/two.md", "AA-01"))
+            _write(root / "docs" / "BEHAVIOUR.md", _map_index(table))
+            _write(root / "docs" / "behaviour" / "one.md", _map_row("AA-01"))
+            _write(root / "docs" / "behaviour" / "two.md", _map_row("AA-01"))
+            self.assertEqual(_map_problems(root), ["duplicate ID AA-01"])
+
+    def test_an_area_file_the_index_does_not_name_is_named(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            table = _areas_table_text(("One", "docs/behaviour/one.md", "AA-01"))
+            _write(root / "docs" / "BEHAVIOUR.md", _map_index(table))
+            _write(root / "docs" / "behaviour" / "one.md", _map_row("AA-01"))
+            _write(root / "docs" / "behaviour" / "two.md", _map_row("AA-02"))
+            self.assertEqual(_map_problems(root), ["docs/behaviour/two.md is not in the index"])
+            (root / "docs" / "behaviour" / "two.md").unlink()
+            (root / "docs" / "behaviour" / "one.md").unlink()
+            self.assertEqual(
+                _map_problems(root), ["docs/behaviour/one.md is named in the index but missing"]
+            )
+
+    def test_a_rows_cell_that_differs_from_its_file_is_named(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            table = _areas_table_text(("One", "docs/behaviour/one.md", "AA-01 to AA-02, AA-05"))
+            _write(root / "docs" / "BEHAVIOUR.md", _map_index(table))
+            _write(root / "docs" / "behaviour" / "one.md", _map_row("AA-01") + _map_row("AA-03"))
+            self.assertEqual(
+                _map_problems(root),
+                [
+                    "docs/behaviour/one.md holds AA-03 but its Rows cell does not",
+                    "docs/behaviour/one.md: Rows cell lists AA-02, which it does not hold",
+                    "docs/behaviour/one.md: Rows cell lists AA-05, which it does not hold",
+                ],
+            )
+
+    def test_rows_beside_an_areas_table_are_named(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            table = _areas_table_text(("One", "docs/behaviour/one.md", "AA-01"))
+            _write(root / "docs" / "BEHAVIOUR.md", _map_index(table) + _map_row("AA-02"))
+            _write(root / "docs" / "behaviour" / "one.md", _map_row("AA-01"))
+            self.assertEqual(_map_problems(root), ["docs/BEHAVIOUR.md holds rows beside an Areas table"])
+
+    def test_every_finder_states_the_map_rule(self):
+        for path in MAP_FINDERS:
+            with self.subTest(path=path.relative_to(ROOT).as_posix()):
+                self.assertEqual(path.read_text(encoding="utf-8").count(MAP_RULE), 1)
+
+    def test_the_rule_names_the_layout_the_checks_read(self):
+        session_start = _session_start()
+        self.assertIn(f"`{session_start.BEHAVIOUR_MAP}`", MAP_RULE)
+        self.assertIn(f"`{session_start.BEHAVIOUR_AREAS}/`", MAP_RULE)
+        self.assertIn("**Areas** table", MAP_RULE)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            table = _areas_table_text(("One", f"{session_start.BEHAVIOUR_AREAS}/one.md", "AA-01"))
+            _write(root / session_start.BEHAVIOUR_MAP, _map_index(table))
+            _write(root / session_start.BEHAVIOUR_AREAS / "one.md", _map_row("AA-01"))
+            self.assertEqual(_areas_table(root / session_start.BEHAVIOUR_MAP), {"docs/behaviour/one.md": ["AA-01"]})
+            self.assertEqual(_map_problems(root), [])
 
 
 if __name__ == "__main__":

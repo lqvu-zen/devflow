@@ -44,6 +44,7 @@ The angles, one per voice:
 - **For**: the strongest honest case for the idea, and the smallest version that delivers its why.
 - **Against**: the strongest case against it, or for something smaller: what it costs, what it overlaps with that already exists, a Decision log entry or Standing rule it reopens, and "leave it out" as a real approach.
 - **What it touches**: reads the code, `docs/BEHAVIOUR.md` and the profile's **Architecture rules**; names each file, surface and map row the idea reaches and what could break, with a `file:line` or row ID; takes no side.
+  Where `docs/BEHAVIOUR.md` has an **Areas** table, it is the map's index and each area's rows are in the file it names under `docs/behaviour/`; read the index, then only the area files you need.
 
 Each brief carries, verbatim:
 

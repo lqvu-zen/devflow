@@ -48,6 +48,8 @@ Everything specific to this project is in **`.claude/devflow.md`**: **Project**,
 
 The map lists each behaviour, **every surface** it appears on, and the test that guards it. A bug on one surface is often on its neighbours too.
 
+Where `docs/BEHAVIOUR.md` has an **Areas** table, it is the map's index and each area's rows are in the file it names under `docs/behaviour/`; read the index, then only the area files you need.
+
 The locator returns the area's rows verbatim, with their IDs; the diagnosis says whether the bug or the fix reaches the other surfaces and names the entry to update with its regression test; the fix updates that entry (a behaviour with none gets one, with the issue number, e.g. "(#27)"); the map goes in the fix's commit.
 
 ## UI bugs

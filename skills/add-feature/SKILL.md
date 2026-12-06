@@ -46,6 +46,8 @@ If `.claude/devflow.md` is missing, stop and tell the user to run `/devflow:setu
 
 The map lists each behaviour, **every surface** it appears on, and the test that guards it (or **untested**).
 
+Where `docs/BEHAVIOUR.md` has an **Areas** table, it is the map's index and each area's rows are in the file it names under `docs/behaviour/`; read the index, then only the area files you need.
+
 The locator returns the area's rows verbatim, with their IDs; the design lists **every surface** the change touches; the implementer updates the entries; the map goes in the change's commit.
 
 With no map yet, say so in the report and suggest `/devflow:setup`; don't block on it.
@@ -111,7 +113,7 @@ When the agent returns, **verify before moving on**. Run `python <plugin>/tools/
 - [ ] Changes match the approved plan; nothing extra crept in.
 - [ ] Every rule in **Architecture rules** holds in the changed code.
 - [ ] Edits stay inside **Edit bounds**. A test older than the change stays as it was (no edit, deletion, skip or xfail, no assertion loosened or removed) unless the plan names it.
-- [ ] `docs/BEHAVIOUR.md` has the new or updated entries, with their tests.
+- [ ] The map has the new or updated entries, with their tests.
 - [ ] The version is untouched.
 
 **The implementer's report.** Send a failed check back by SendMessage, and the answer to **needs context**, asking the maintainer when you can't answer; **blocked** goes to the maintainer. Never resend a brief unchanged. Its answer to a BLOCKER goes in the re-review's brief. Its baseline red tests and problems left alone go in your report.

@@ -37,13 +37,13 @@ Adding an MCP tool that runs code:
 
 1. Widen the PreToolUse matcher in `hooks/hooks.json` (an anchored regular expression; keep `Write` from matching `TodoWrite`) and leave the gate command as it is.
 2. In [`decide`](../../hooks/guard.py), match the tool's name and judge each field that holds code or a path: shell code through [`command_verdict`](../../hooks/guard.py), a path through [`file_verdict`](../../hooks/guard.py). A field the guard cannot read (another language, an unknown key, a wrong type) asks "not checked"; never allow it.
-3. Test that each verdict equals the `Bash` or `PowerShell` verdict for the same command, that unreadable code asks, and, in `TestGuardHookCommand`, that the matcher covers the tool's name forms and not an unrelated tool; add its row to `docs/BEHAVIOUR.md`.
+3. Test that each verdict equals the `Bash` or `PowerShell` verdict for the same command, that unreadable code asks, and, in `TestGuardHookCommand`, that the matcher covers the tool's name forms and not an unrelated tool; add its row to `docs/behaviour/guard.md`.
 
 Adding a rule:
 
 1. Read its config in [`rules_from`](../../hooks/guard.py) and add the field to [`Rules`](../../hooks/guard.py), with a default that keeps a config without the key working (`TestMinimalConfig`).
 2. Apply it in [`_segment_verdict`](../../hooks/guard.py) at the place in the order where its inputs are ready (after expansion and location for anything that reads paths), and in [`file_verdict`](../../hooks/guard.py) if file tools can break it too.
-3. Test deny, ask and allow cases against the RYOS-shaped config, `TestAnotherProject` and `TestMinimalConfig`, and add its row to `docs/BEHAVIOUR.md`.
+3. Test deny, ask and allow cases against the RYOS-shaped config, `TestAnotherProject` and `TestMinimalConfig`, and add its row to `docs/behaviour/guard.md`.
 
 ## Gotchas
 

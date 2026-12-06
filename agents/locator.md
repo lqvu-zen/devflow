@@ -25,7 +25,7 @@ Use exactly these sections:
 2. **Excerpts**: the relevant code quoted **verbatim**, each headed with `path:start-end`. Include the target function plus its direct callers and callees. Don't paraphrase code; quote it. Add the area-doc sections you used, quoted verbatim and headed `<doc path> § <section>`, and each doc claim the code you read contradicts.
 3. **Already exists**: anything that could be extended or wired up instead of rebuilt, or "nothing found".
 4. **Possibly relevant rules**: if code near the target looks like it touches one of the architecture rules in your brief, quote it and name the rule. Flag it; don't judge it.
-5. **Behaviour map**: the rows of `docs/BEHAVIOUR.md` for every area the change touches, quoted verbatim with their IDs, so the designer can list every surface the behaviour appears on. Read the map with targeted Grep on the area's heading and keywords. Write "no map yet" if the file doesn't exist.
+5. **Behaviour map**: the rows of the behaviour map for every area the change touches, quoted verbatim with their IDs, so the designer can list every surface the behaviour appears on. Where `docs/BEHAVIOUR.md` has an **Areas** table, it is the map's index and each area's rows are in the file it names under `docs/behaviour/`; read the index, then only the area files you need. Read it with targeted Grep on the area's heading and keywords. Write "no map yet" if `docs/BEHAVIOUR.md` doesn't exist.
 6. **Not found**: anything the brief asked for that you could not locate, and what you searched for.
 
 ## Never

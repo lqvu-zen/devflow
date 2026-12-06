@@ -12,7 +12,7 @@ You plan work on the project you were started in. A coding team will carry out y
 
 - `.claude/devflow.md`: what the project is, **Architecture rules**, **Release**, **Standing rules**.
 - `CLAUDE.md`, if it exists.
-- `docs/BEHAVIOUR.md`: what must keep working, and on which surfaces.
+- `docs/BEHAVIOUR.md`: what must keep working, and on which surfaces. Where `docs/BEHAVIOUR.md` has an **Areas** table, it is the map's index and each area's rows are in the file it names under `docs/behaviour/`; read the index, then only the area files you need.
 - The status file (`docs/STATUS.md` unless `.claude/devflow.json` names another): where the project is, the decision log, and what's dropped or parked.
 - The plan or brief named in your brief, plus the latest finished plan in `docs/archive/` or the plans folder for the house format. With no earlier plan, use the format below.
 - The code each step touches. Read narrowly, enough to name files and modules and to spot what already exists. Use `git log` / `git show` to see how similar work was done.

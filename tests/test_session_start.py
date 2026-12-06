@@ -899,6 +899,13 @@ class TestNextStep(unittest.TestCase):
         self.assertFalse(session_start.overlaps(["tally/core.py"], ["tally/cli.py", "evals/cases/"]))
         self.assertFalse(session_start.overlaps([], ["tally/core.py"]))
 
+    def test_files_skip_the_map_index_and_its_area_files(self):
+        line = ("`tally/core.py`, `docs/BEHAVIOUR.md`, `docs/behaviour/guard.md`, `docs/behaviour/`, "
+                "`docs/behaviour`, `docs/behaviour/*.md`, `./docs/behaviour/evals.md`, "
+                "`docs\\behaviour\\ci-check.md`, `docs/behaviours.md`, `docs/behaviour-notes/x.md`")
+        self.assertEqual(session_start.step_files(line),
+                         ["tally/core.py", "docs/behaviours.md", "docs/behaviour-notes/x.md"])
+
     def test_takes_the_next_open_step(self):
         choice = session_start.choose_step(view(CURRENT_PATH, CURRENT), view(NEXT_PATH, NEXT))
         self.assertEqual((choice.plan, choice.number, choice.title, choice.run, choice.stop, choice.fallback),

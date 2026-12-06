@@ -67,7 +67,7 @@ Behaviour evals cost money (a full run is about $11 to $14). `python tools/eval_
 
 ## Edit bounds
 
-- **The implementer may edit:** `skills/`, `plugins/` (except `plugins/devflow-ui/skills/review-ui/vendor/` and `plugins/*/.claude-plugin/plugin.json`), `references/`, `agents/`, `hooks/guard.py`, `hooks/session_start.py`, `tools/`, `templates/`, `tests/`, `evals/cases/`, `evals/fixture/`, `README.md`, the `Unreleased` section of `CHANGELOG.md`, `CLAUDE.md`, `docs/BEHAVIOUR.md`, `docs/architecture/`.
+- **The implementer may edit:** `skills/`, `plugins/` (except `plugins/devflow-ui/skills/review-ui/vendor/` and `plugins/*/.claude-plugin/plugin.json`), `references/`, `agents/`, `hooks/guard.py`, `hooks/session_start.py`, `tools/`, `templates/`, `tests/`, `evals/cases/`, `evals/fixture/`, `README.md`, the `Unreleased` section of `CHANGELOG.md`, `CLAUDE.md`, `docs/BEHAVIOUR.md`, `docs/behaviour/`, `docs/architecture/`.
 - **Only when the plan names them:** `hooks/hooks.json`, `.github/workflows/`, `.gitignore`, `.gitattributes`, `.editorconfig`, `plugins/devflow-ui/skills/review-ui/vendor/` (re-copied from upstream), `.claude/`, a new plugin's `plugins/<name>/.claude-plugin/plugin.json` and its entry in `.claude-plugin/marketplace.json` (both with no `version`).
 - **Never edited outside a release commit:** `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `plugins/*/.claude-plugin/plugin.json`, except a new plugin's, above.
 - **Never staged:** `evals/results/`, `__pycache__/`, `docs/plans/`, `docs/STATUS.md`, `docs/archive/`, anything under `~/.claude/`.
