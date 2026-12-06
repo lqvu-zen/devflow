@@ -117,6 +117,7 @@ The maintainer's manual checks for every release:
 - [ ] After `/plugin marketplace update devflow`, `/plugin` shows the new version.
 - [ ] One real session with the updated plugin in a project that uses it starts cleanly (the session-start summary prints, the guard allows normal work).
 - [ ] The docs audit (`docs/PROMPTS.md`, Upkeep) ran since the last release.
+- [ ] One local-only session: in a scratch clone of a small repo (with `DEVFLOW_HOME` in a scratch folder), `/devflow:setup` in local-only mode, then a second clone linked by setup and a worktree of the first; session start in all three prints the same `Store:` line and the same next step, and `git status --ignored` in each shows nothing devflow wrote.
 
 ## Standing rules
 

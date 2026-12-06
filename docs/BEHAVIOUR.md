@@ -41,7 +41,7 @@ Each entry is one line the user would recognise, **every surface** it appears on
 | Workflow skills: running the plan | `docs/behaviour/workflow-plan-runs.md` | WF-22, WF-27, WF-29, WF-32, WF-39 |
 | Workflow skills: the project manager | `docs/behaviour/workflow-manage-project.md` | WF-09, WF-21, WF-24 to WF-25, WF-46, WF-51, WF-55 |
 | Workflow skills: skill files and plugins | `docs/behaviour/workflow-skill-files.md` | WF-10, WF-12 to WF-14, WF-28, WF-30 to WF-31, WF-33 to WF-36, WF-38, WF-48 to WF-50 |
-| Setup and templates | `docs/behaviour/setup-and-templates.md` | TP-01 to TP-14 |
+| Setup and templates | `docs/behaviour/setup-and-templates.md` | TP-01 to TP-17 |
 | UI review | `docs/behaviour/ui-review.md` | UI-01 to UI-08 |
 | Evals | `docs/behaviour/evals.md` | EV-01 to EV-08 |
 
@@ -97,5 +97,6 @@ A process rule broken by a session (not a bug in the product) gets one line here
 - **WF-52, TP-11** a real run: `eval::add-feature/project-skill-reaches-the-designer` and `eval::setup/offers-three-choices-for-project-skills` have not had their first paid run; whether `Skill` works inside a subagent is settled by the first.
 - **WF-54** a real linked run: the case has not had its first paid run; `fix-bug`'s escape in the store and `release` B7 have no case.
 - **WF-55** a real linked run: the case has not had its first paid run; the planner's and next-step's store paths have no case.
+- **TP-15, TP-16, TP-17** `eval::setup/offers-local-only-mode-first`, `eval::setup/links-a-second-clone-on-one-question` and `eval::setup/moves-to-local-only-only-on-a-yes` have not had their first paid run; a recorded manual run in a scratch clone (`DEVFLOW_HOME` and `CLAUDE_CONFIG_DIR` in a scratch folder) of local-only setup, a second clone linked, a worktree, and a move each way: needs a human.
 - **TP-12** a real run: `eval::setup/proposes-switching-off-what-it-wont-use` has not had its first paid run; the yes path (settings written only where answered) and that `skillOverrides` `off` in project or local settings takes a project or user skill off the list need a human run.
 - **EV-07** a real paid micro-test run: needs a human; its cost is not yet measured.

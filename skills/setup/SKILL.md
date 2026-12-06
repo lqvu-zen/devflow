@@ -8,7 +8,7 @@ description: 'Use when the user wants to adopt devflow in a project or refresh i
 devflow's skills and agents know the method; this project's facts go in two files that you write here:
 
 - **`.claude/devflow.md`**, the profile, read by every skill and agent. Its headings are fixed: **Project**, **Where things live**, **Architecture rules**, **Verify**, **Edit bounds**, **Escalate**, **See it working**, **Project skills**, **Design system**, **Release**, **Try it**, **Standing rules**.
-- **`.claude/devflow.json`**, the guard and CI config. The hooks act only in a project that has it.
+- **`.claude/devflow.json`**, the guard and CI config. The hooks act only where it exists, in the repo or a linked store.
 
 Templates for everything are in the plugin's `templates/` folder, two folders up from this skill's base directory. Copy their structure; fill them with this project's facts.
 
@@ -17,6 +17,8 @@ Templates for everything are in the plugin's `templates/` folder, two folders up
 ## 1. See what is already there
 
 **Check for `uv` first.** Run `uv --version`. devflow's hooks run as `uv run --no-project python …`, so without `uv` the guard asks "not checked" on every guarded call and session start prints nothing. If the command is not found or fails, stop here, before reading the codebase or drafting anything, and give the maintainer the install command to run themselves (don't install it for them): on Windows `winget install astral-sh.uv`; on macOS and Linux `curl -LsSf https://astral.sh/uv/install.sh | sh` (other ways: https://docs.astral.sh/uv/getting-started/installation/). Then tell them to close Claude Code, open a new terminal so `PATH` picks up `uv`, start Claude Code there and run `/devflow:setup` again. There is no fallback to plain `python`.
+
+**Local-only mode.** When this clone has no `.claude/devflow.json`, or the maintainer asks to move devflow into or out of the repository, read `local-only.md` (in this skill's base directory) and follow it: it links a clone to its store, opens §3 with the mode question, and changes §4 to §6 for a store.
 
 Check, and report in a few lines:
 

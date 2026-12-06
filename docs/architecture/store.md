@@ -4,6 +4,7 @@ A project can keep its devflow files (config, profile, status file, plans) in th
 
 ## Flow
 
+0. `/devflow:setup` writes the store, the manifest and, last, the pointer (`skills/setup/local-only.md`).
 1. **The shell gate** in [hooks.json](../../hooks/hooks.json) runs first, before any Python. With shell builtins only, it reads `$CLAUDE_PROJECT_DIR/.git`; when that is a file (a worktree or a linked clone), it follows its `gitdir:` line and then that folder's `commondir`. It starts the hook only when `.claude/devflow.json` exists in the project or a `devflow-store` file exists in the common dir. Otherwise the hook prints nothing and the call goes through.
 2. **The Python resolver**, [`find`](../../hooks/devflow_store.py), repeats that decision with the same rules:
    - an in-repo config, read by [`read_config`](../../hooks/devflow_store.py), wins and returns a [`Found`](../../hooks/devflow_store.py) with `store` unset;
@@ -38,5 +39,4 @@ Adding a hook:
 
 ## Flagged / unverified
 
-- No skill writes a store, a pointer or the `devflow-store.json` manifest yet; [`home`](../../hooks/devflow_store.py) (`DEVFLOW_HOME`, else `~/.devflow`) is read by its tests and by the guard's [`rules_from`](../../hooks/guard.py), which protects that folder in a linked project (and, when `DEVFLOW_HOME` is unset, builds `~/.devflow` from the `USERPROFILE` or `HOME` it was given rather than calling `home`), and the manifest's fields (`root_commit`, `origin`) are only what the test fixtures write. The layout above is what the readers expect, not what a writer has been checked to produce.
 - `tools/model_check.py --board` reads `.claude/devflow.json` from the repo only (`config_path` in `tools/model_check.py`), so in a linked clone the board falls back to the pins; a follow-up step is to make it read the store's config.

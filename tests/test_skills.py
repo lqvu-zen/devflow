@@ -3117,5 +3117,58 @@ class TestLocalOnlyMode(unittest.TestCase):
         self.assertIn('f"Store: ', SESSION_START.read_text(encoding="utf-8"))
 
 
+LOCAL_ONLY = SKILLS / "setup" / "local-only.md"
+DEVFLOW_STORE = ROOT / "hooks" / "devflow_store.py"
+HOME_COMMAND = re.compile(r'uv run --no-project python -I -c "([^"]+)" "<plugin>/hooks"')
+
+
+def _devflow_store_module():
+    spec = importlib.util.spec_from_file_location("devflow_store_for_setup", DEVFLOW_STORE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class TestSetupLocalOnly(unittest.TestCase):
+    def test_setup_reads_the_local_only_file_when_it_applies(self):
+        lines = _reattached_text(SETUP).splitlines()
+        self.assertTrue(any(_reads_when(line, "local-only.md") for line in lines))
+
+    def test_the_file_names_what_the_store_readers_expect(self):
+        store = _devflow_store_module()
+        text = LOCAL_ONLY.read_text(encoding="utf-8")
+        self.assertNotIn("Â", text)
+        for name in (store.POINTER, store.MANIFEST, store.HOME_ENV, "root_commit", "origin"):
+            with self.subTest(name=name):
+                self.assertIn(name, text)
+
+    def test_the_home_command_prints_the_devflow_home(self):
+        text = LOCAL_ONLY.read_text(encoding="utf-8")
+        found = HOME_COMMAND.findall(text)
+        self.assertEqual(len(found), 1)
+        with tempfile.TemporaryDirectory() as temp:
+            env = dict(os.environ, DEVFLOW_HOME=temp)
+            result = subprocess.run(
+                [sys.executable, "-I", "-c", found[0], str(ROOT / "hooks")],
+                capture_output=True,
+                text=True,
+                env=env,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), str(Path(temp).resolve()))
+
+    def test_the_file_asks_the_mode_and_linking_questions_and_writes_the_pointer_last(self):
+        text = LOCAL_ONLY.read_text(encoding="utf-8")
+        for words in (
+            "Where should devflow keep this project's files?",
+            "Link this clone to it?",
+            "the store's files, then the manifest, then the pointer, then the user setting on its own yes",
+            "Move devflow out of the repository?",
+            "Move devflow into the repository?",
+        ):
+            with self.subTest(words=words):
+                self.assertIn(words, text)
+
+
 if __name__ == "__main__":
     unittest.main()
