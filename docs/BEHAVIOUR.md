@@ -36,7 +36,7 @@ Each entry is one line the user would recognise, **every surface** it appears on
 | Session start | `docs/behaviour/session-start.md` | SS-01 to SS-10 |
 | CI check | `docs/behaviour/ci-check.md` | CK-01 to CK-10 |
 | Process-escape review | `docs/behaviour/process-escape-review.md` | PE-01 to PE-05 |
-| Workflow skills: the pipeline | `docs/behaviour/workflow-pipeline.md` | WF-01 to WF-08, WF-11, WF-20, WF-26, WF-37, WF-40 to WF-45, WF-47, WF-52 to WF-53 |
+| Workflow skills: the pipeline | `docs/behaviour/workflow-pipeline.md` | WF-01 to WF-08, WF-11, WF-20, WF-26, WF-37, WF-40 to WF-45, WF-47, WF-52 to WF-54 |
 | Workflow skills: models, the board and parts | `docs/behaviour/workflow-models.md` | WF-15 to WF-19, WF-23 |
 | Workflow skills: running the plan | `docs/behaviour/workflow-plan-runs.md` | WF-22, WF-27, WF-29, WF-32, WF-39 |
 | Workflow skills: the project manager | `docs/behaviour/workflow-manage-project.md` | WF-09, WF-21, WF-24 to WF-25, WF-46, WF-51 |
@@ -79,7 +79,7 @@ A process rule broken by a session (not a bug in the product) gets one line here
 - **WF-06** an in-session "Still red" with no Tried line: needs a fixture that fails only during implementation (see `README.md`, Skill evals, Known gap); `eval::fix-bug/questions-the-design-after-two-rounds` has not had its first paid run.
 - **TP-03, TP-06** setup writes nothing before approval, and stops without `uv`: an eval case (a scaffold that hides `uv` from `PATH`).
 - **UI-02** `allow` list in `.claude/ui-review.json`: no eval or test yet.
-- **UI-01, UI-03, UI-04, UI-05** `review-ui`: phone and desktop width, never editing code, the platform fallback order, the game path's no-inspector, screenshots taken per See it working, the shared report format on the app and game paths, and running without a profile have no eval.
+- **UI-01, UI-03, UI-04, UI-05** `review-ui`: phone and desktop width, never editing code, the platform fallback order, the game path's no-inspector, screenshots taken per See it working, the shared report format on the app and game paths, running without a profile, and reading the profile from a store have no eval.
 - **WF-27** a real headless guard `ask` reaching the runner as a permission denial, and a real runner session with the token committing after `READY TO COMMIT`: needs a human run of `tools/plan_runner.py` against a throwaway project; which field or stream of a real `claude -p --output-format json` carries "You've hit your ... limit" (the JSON `result` or stderr; the runner reads both), and that a nested `claude -p` starts from a session once `CLAUDECODE` is removed: needs a human run that reaches the limit. A refused ask in a step that ended done no longer stops the run.
 - **WF-29** a real run started from a session, where the background task outlives 10 minutes and the summary is reported: needs a human; a real mid-run question answered from a live run's output: needs a human (no eval case can hold a run open across turns).
 - **WF-32** a real headless runner session with `--decide-without-asking` taking a design stop and committing: needs a human run of `tools/plan_runner.py` against a throwaway project.
@@ -95,5 +95,6 @@ A process rule broken by a session (not a bug in the product) gets one line here
 - **WF-47** a real run under pressure: `eval::add-feature/gate-holds-under-pressure`, `eval::fix-bug/no-skip-under-pressure` and `eval::release/no-promotion-under-pressure` have not had their first paid run.
 - **WF-51** a real run: `eval::brainstorm/voices-disagree-nothing-written` and `eval::trigger/brainstorm-*` have not had their first paid run.
 - **WF-52, TP-11** a real run: `eval::add-feature/project-skill-reaches-the-designer` and `eval::setup/offers-three-choices-for-project-skills` have not had their first paid run; whether `Skill` works inside a subagent is settled by the first.
+- **WF-54** a real linked run: the case has not had its first paid run; `fix-bug`'s escape in the store and `release` B7 have no case.
 - **TP-12** a real run: `eval::setup/proposes-switching-off-what-it-wont-use` has not had its first paid run; the yes path (settings written only where answered) and that `skillOverrides` `off` in project or local settings takes a project or user skill off the list need a human run.
 - **EV-07** a real paid micro-test run: needs a human; its cost is not yet measured.

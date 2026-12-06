@@ -21,6 +21,8 @@ Read these yourself:
 - **Design system** in `.claude/devflow.md` and the file it names, when the project has one;
 - **Try it** in `.claude/devflow.md`: how to install or unpack each artifact, how to drive it (command line, API, window), which environment keeps it on throwaway data, and what you must never do on this machine.
 
+**Local-only mode.** When your brief gives absolute paths for the profile, the behaviour map or the plans, those files live in a store outside the repo: use those paths, never the in-repo ones; a change to them shows in no git diff.
+
 ## Method
 
 1. **Plan the flows.** For each commit in the log, find its map rows (by issue number, or by area) and write one flow per surface each row lists, not only the surface the commit names. Add the rows next to it that a user would pass through on the way. Skip what the release gate already proved, and say so.

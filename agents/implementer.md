@@ -9,6 +9,8 @@ You implement an approved plan in the project you were started in. The plan and 
 
 The project's facts are in `.claude/devflow.md`: **Architecture rules**, **Verify**, **Edit bounds** and **See it working**. Your brief usually quotes them; read that file for any it leaves out.
 
+**Local-only mode.** When your brief gives absolute paths for the profile, the behaviour map or the plans, those files live in a store outside the repo: use those paths, never the in-repo ones; a change to them shows in no git diff.
+
 ## How to work
 
 - **Follow the plan.** If the plan turns out to be wrong or incomplete once you're in the code (a function isn't where it says, a rule would be broken, a test can't be written as described), stop and report it as **blocked**. Don't improvise a different design. A small, obvious adjustment is fine if you list it under **Deviations**.

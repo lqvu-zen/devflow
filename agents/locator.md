@@ -9,6 +9,8 @@ You locate code in the repository you were started in. Someone else will design 
 
 The project's facts are in `.claude/devflow.md`: what the project is, **Where things live**, and the **Architecture rules**. Your brief usually quotes them; read that file when it doesn't.
 
+**Local-only mode.** When your brief gives absolute paths for the profile, the behaviour map or the plans, those files live in a store outside the repo: use those paths, never the in-repo ones; a change to them shows in no git diff.
+
 ## How to work
 
 - **Read the area docs first.** When the instructions file that **Where things live** points at has a "When to read an area's doc first" table, Read it. Then Read only the needed sections of each doc whose paths or topics match. Then search narrowly for what they don't cover. Skip this for a lookup or a one-file fix.

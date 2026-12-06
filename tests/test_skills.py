@@ -93,6 +93,7 @@ SHARED_RULES = {
     "**After the review.**": "The workflow",
     "**The implementer's report.**": "The workflow",
     "**Project skills.**": "The project profile",
+    "**Local-only mode.**": "The project profile",
 }
 MANAGER_OWNS = "## What you own, and what you never touch"
 MANAGER_PLAN_EDIT_RULE = (
@@ -3045,6 +3046,65 @@ class TestStepCommand(unittest.TestCase):
             with self.subTest(start):
                 self.assertIn("`" + start, paragraph)
                 self.assertTrue(any(line.startswith(start) for line in lines), lines)
+
+
+LOCAL_ONLY_LEAD_IN = "**Local-only mode.**"
+LOCAL_ONLY_RULE = (
+    "**Local-only mode.** After a session-start `Store:` line, the profile, the behaviour map, the status file, "
+    "the plans folder and the archive are in that store, at their in-repo paths: edit them there with Edit or "
+    "Write, commit none of them (a plan there counts as gitignored), give every brief the absolute paths of those "
+    "it reads or edits, and name the map rows the change added or changed in its commit message."
+)
+LOCAL_ONLY_AGENT_RULE = (
+    "**Local-only mode.** When your brief gives absolute paths for the profile, the behaviour map or the plans, "
+    "those files live in a store outside the repo: use those paths, never the in-repo ones; a change to them shows "
+    "in no git diff."
+)
+LOCAL_ONLY_PARTS = ("`Store:` line", "commit none of them", "counts as gitignored", "absolute paths", "map rows")
+LOCAL_ONLY_ARCHIVE = (
+    "In local-only mode the plan is in the store, where the guard refuses a shell move: give the maintainer the "
+    "plan's path (and its brief's) and the store's `docs/archive/` path, ask them to move it, then point every "
+    "reference at the archived path with Edit."
+)
+REVIEW_UI = ROOT / "plugins" / "devflow-ui" / "skills" / "review-ui" / "SKILL.md"
+REVIEW_UI_PROFILE_STEP = "2. When the profile exists"
+
+
+class TestLocalOnlyMode(unittest.TestCase):
+    def test_the_skills_and_the_manager_state_the_rule_once_in_the_same_words(self):
+        for path in (ADD_FEATURE, FIX_BUG, RELEASE, SESSIONS):
+            with self.subTest(file=path.name, folder=path.parent.name):
+                self.assertEqual(path.read_text(encoding="utf-8").count(LOCAL_ONLY_RULE), 1)
+
+    def test_the_rule_is_its_own_paragraph_in_the_project_profile(self):
+        for path in (ADD_FEATURE, FIX_BUG, RELEASE):
+            with self.subTest(skill=path.parent.name):
+                self.assertEqual(_section_of(path, LOCAL_ONLY_LEAD_IN), "The project profile")
+                self.assertEqual(_paragraph(path, LOCAL_ONLY_LEAD_IN), LOCAL_ONLY_RULE)
+
+    def test_the_rule_keeps_its_parts(self):
+        for words in LOCAL_ONLY_PARTS:
+            with self.subTest(words=words):
+                self.assertIn(words, LOCAL_ONLY_RULE)
+
+    def test_each_agent_states_its_rule_once(self):
+        for path in (DESIGNER, IMPLEMENTER) + PART_ROLE_AGENTS:
+            with self.subTest(agent=path.name):
+                self.assertEqual(path.read_text(encoding="utf-8").count(LOCAL_ONLY_AGENT_RULE), 1)
+                self.assertEqual(_paragraph(path, LOCAL_ONLY_LEAD_IN), LOCAL_ONLY_AGENT_RULE)
+
+    def test_the_release_archives_a_store_plan_by_hand(self):
+        archive = _line_starting(_reattached_text(RELEASE), "Any output means the plan is **not** complete")
+        self.assertIn(LOCAL_ONLY_ARCHIVE, archive)
+
+    def test_review_ui_reads_the_profile_from_the_store(self):
+        line = _line_starting(_reattached_text(REVIEW_UI), REVIEW_UI_PROFILE_STEP)
+        self.assertIn("`Store:`", line)
+        self.assertIn("`.claude/devflow.md`", line)
+        self.assertRegex(line, PROFILE_LINE)
+
+    def test_session_start_prints_the_store_line_the_rule_names(self):
+        self.assertIn('f"Store: ', SESSION_START.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

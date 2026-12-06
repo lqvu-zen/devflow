@@ -17,6 +17,8 @@ Everything specific to this project is in **`.claude/devflow.md`**: **Project**,
 
 If `.claude/devflow.md` is missing, stop and tell the user to run `/devflow:setup` first.
 
+**Local-only mode.** After a session-start `Store:` line, the profile, the behaviour map, the status file, the plans folder and the archive are in that store, at their in-repo paths: edit them there with Edit or Write, commit none of them (a plan there counts as gitignored), give every brief the absolute paths of those it reads or edits, and name the map rows the change added or changed in its commit message.
+
 **You are the orchestrator.** You own the conversation, the delegation, the verification of everything you delegate, and the commit. You do **not** design, implement, test or review the final diff yourself; each goes to a fresh subagent, even for small features.
 
 ## Who does each phase

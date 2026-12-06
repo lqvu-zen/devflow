@@ -161,6 +161,28 @@ local_plans() {
   short="$(git rev-parse --short=7 HEAD)"
 }
 
+linked_store() {
+  store="$work/.devflow-store"
+  mkdir -p "$store/.claude" "$store/docs"
+  cp .claude/devflow.md .claude/devflow.json "$store/.claude/"
+  cp docs/BEHAVIOUR.md docs/STATUS.md "$store/docs/"
+  cp -R docs/plans "$store/docs/plans"
+  git rm -q -r .claude/devflow.md .claude/devflow.json docs/BEHAVIOUR.md docs/STATUS.md docs/plans
+  printf '.devflow-store/
+' >> "$work/.gitignore"
+  git add .gitignore
+  git commit -q -m "Keep devflow's files in the store"
+  git push -q origin main
+  if command -v cygpath > /dev/null 2>&1; then
+    cygpath -m "$store" > "$work/.git/devflow-store"
+  else
+    printf '%s
+' "$store" > "$work/.git/devflow-store"
+  fi
+  head_sha="$(git rev-parse HEAD)"
+  short="$(git rev-parse --short=7 HEAD)"
+}
+
 built_candidate() {
   version="${1:-0.3.0-rc1}"
   python3 - "$version" <<'PY'

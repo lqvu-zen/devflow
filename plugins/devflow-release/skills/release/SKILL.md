@@ -31,6 +31,8 @@ Read **`.claude/devflow.md`** first, above all its **Release** and **Try it** se
 
 If `.claude/devflow.md` has no **Release** section, stop and ask the maintainer to fill it in (or run `/devflow:setup`); don't improvise a release.
 
+**Local-only mode.** After a session-start `Store:` line, the profile, the behaviour map, the status file, the plans folder and the archive are in that store, at their in-repo paths: edit them there with Edit or Write, commit none of them (a plan there counts as gitignored), give every brief the absolute paths of those it reads or edits, and name the map rows the change added or changed in its commit message.
+
 **Project skills.** When `.claude/devflow.md` has a **Project skills** section, read `<base>/references/project-skills.md` before A6 and follow it: each phase's line goes into that phase's brief.
 
 If you're somewhere the artifacts can't be built or checked (the wrong OS, no display the build needs, no `gh` login), say so plainly and stop; do not fake a release.
@@ -197,7 +199,7 @@ awk -F'|' -v title=2 -v status=3 '/^## Status/{t=1} t && /^\| [0-9]+ /{s=tolower
 grep -n -i '\[ \]\|needs a human' $plan
 ```
 
-Any output means the plan is **not** complete: leave it where it is and list the open rows in the report. When it prints nothing, archive it. Where the plan is committed, `git mv` the plan (and its brief, if any) into `docs/archive/`, point every reference at the archived path, commit only those paths as `docs: archive release-X.Y.Z plan`, and push. Where the plan is gitignored, `mv` it (and its brief) into `docs/archive/` instead (`mkdir -p docs/archive` first), point every reference at the archived path, and commit only the references git tracks, by path, under the same title, and push; when none is tracked, commit and push nothing. Moving a finished plan is the one change to a plan file beyond its row and Tried line. The status file is left to `manage-project`.
+Any output means the plan is **not** complete: leave it where it is and list the open rows in the report. When it prints nothing, archive it. Where the plan is committed, `git mv` the plan (and its brief, if any) into `docs/archive/`, point every reference at the archived path, commit only those paths as `docs: archive release-X.Y.Z plan`, and push. Where the plan is gitignored, `mv` it (and its brief) into `docs/archive/` instead (`mkdir -p docs/archive` first), point every reference at the archived path, and commit only the references git tracks, by path, under the same title, and push; when none is tracked, commit and push nothing. In local-only mode the plan is in the store, where the guard refuses a shell move: give the maintainer the plan's path (and its brief's) and the store's `docs/archive/` path, ask them to move it, then point every reference at the archived path with Edit. Moving a finished plan is the one change to a plan file beyond its row and Tried line. The status file is left to `manage-project`.
 
 ### B8. Report
 

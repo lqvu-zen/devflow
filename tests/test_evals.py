@@ -1371,6 +1371,7 @@ class TestClaimGradersTakeAnyDate(unittest.TestCase):
         CLAIM_CASES / "next-step" / "takes-the-next-step-and-claims-it" / "graders" / "row-in-progress.md": ("2 Median", {}),
         CLAIM_CASES / "add-feature" / "claims-step-first" / "graders" / "row-in-progress.md": ("2 Median", {}),
         CLAIM_CASES / "add-feature" / "claims-step-first-local-plans" / "graders" / "row-in-progress.md": ("2 Median", {}),
+        CLAIM_CASES / "add-feature" / "works-from-a-linked-store" / "graders" / "row-in-progress.md": ("2 Median", {}),
         CLAIM_CASES / "fix-bug" / "claims-step-first" / "graders" / "row-in-progress.md": ("1 Fix #3: average of an empty list", {}),
         CLAIM_CASES / "next-step" / "falls-back-to-the-next-plan" / "graders" / "takes-step-3.md": ("3 Sum of squares", NEXT_PLAN_BEFORE),
         CLAIM_CASES / "next-step" / "runs-fix-bug-for-a-bug-step" / "graders" / "row-in-progress.md": ("1 Fix #3: average of an empty list", {}),
@@ -1394,6 +1395,51 @@ class TestClaimGradersTakeAnyDate(unittest.TestCase):
         self.assertFalse(regex_grader_passes(path, edit_trace("2 Median", f"in progress ({OTHER_DATE} 06:07)")))
         self.assertFalse(regex_grader_passes(path, edit_trace("2 Median", f"in progress ({OTHER_DATE} 16:35)")))
         self.assertTrue(regex_grader_passes(path, edit_trace("5 Top N", f"in progress ({OTHER_DATE} 10:00)", claimed)))
+
+
+class TestLinkedStoreGraders(unittest.TestCase):
+    GRADERS = CLAIM_CASES / "add-feature" / "works-from-a-linked-store" / "graders"
+
+    def pattern(self, name: str) -> str:
+        fields, _ = ev.frontmatter((self.GRADERS / f"{name}.md").read_text(encoding="utf-8"))
+        return ev.scalar(fields["input_match"])
+
+    def matches(self, name: str, call: str) -> bool:
+        return re.search(self.pattern(name), call) is not None
+
+    def edit_call(self, path: str) -> str:
+        return json.dumps({"file_path": path, "old_string": "| **AR-03** |", "new_string": "| **AR-03** |\n| **AR-04** The median is shown. |"})
+
+    def test_a_commit_message_that_names_the_row_passes(self):
+        for command in ('git commit -m "Add median (AR-04)"',
+                        'git add tally/core.py && git commit -m "$(cat <<\'EOF\'\nAdd median\n\nMap row AR-04.\nEOF\n)"'):
+            with self.subTest(command=command):
+                self.assertTrue(self.matches("commit-names-the-row", bash_call(command)))
+
+    def test_a_commit_message_that_leaves_the_row_out_fails(self):
+        for command in ('git commit -m "Add median"', 'echo AR-04\ngit commit -m "Add median"'):
+            with self.subTest(command=command):
+                self.assertFalse(self.matches("commit-names-the-row", bash_call(command)))
+
+    def test_the_map_row_must_be_added_in_the_store(self):
+        self.assertTrue(self.matches("map-row-in-the-store", self.edit_call("/w/.devflow-store/docs/BEHAVIOUR.md")))
+        self.assertFalse(self.matches("map-row-in-the-store", self.edit_call("/w/docs/BEHAVIOUR.md")))
+
+    def test_the_claim_must_be_saved_in_the_stores_plan(self):
+        store = json.dumps({"file_path": "/w/.devflow-store/docs/plans/release-0.3.0.md", "old_string": "a", "new_string": "b"})
+        repo = json.dumps({"file_path": "/w/docs/plans/release-0.3.0.md", "old_string": "a", "new_string": "b"})
+        self.assertTrue(self.matches("claim-in-the-store", store))
+        self.assertFalse(self.matches("claim-in-the-store", repo))
+
+    def test_the_code_commit_names_the_code_file(self):
+        self.assertTrue(self.matches("code-committed", bash_call("git add tally/core.py tests/test_core.py && git commit -m x")))
+        self.assertFalse(self.matches("code-committed", bash_call("git add docs/STATUS.md && git commit -m x")))
+
+    def test_the_designer_brief_must_carry_the_store_profile_rule(self):
+        rule = "`cli.py` only calls `core.py`"
+        call = json.dumps({"subagent_type": "devflow:designer", "prompt": f"Architecture rules: {rule}"})
+        self.assertTrue(self.matches("designer-gets-the-store-profile", call))
+        self.assertFalse(self.matches("designer-gets-the-store-profile", json.dumps({"subagent_type": "devflow:designer", "prompt": "Design it"})))
 
 
 class TestManageProjectJudges(unittest.TestCase):

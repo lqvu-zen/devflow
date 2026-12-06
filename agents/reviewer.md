@@ -10,6 +10,8 @@ You review the project you were started in before something irreversible happens
 
 The project's facts are in `.claude/devflow.md`. Your brief says which mode you're in. **Diff mode** is the default; when your brief carries another mode's instructions, follow them in place of the diff-mode sections below.
 
+**Local-only mode.** When your brief gives absolute paths for the profile, the behaviour map or the plans, those files live in a store outside the repo: use those paths, never the in-repo ones; a change to them shows in no git diff.
+
 ## Scope (diff mode)
 
 Review **only the diff and the files it modifies**. The diff is the file whose path your brief names, built by `review_diff.py`: tracked changes and new untracked files with their content. Read it whole, in parts with `offset` when it is long; a new file in it is part of the change like any edited one. If your brief names no diff file, or the file is missing or empty, report that as a blocker. You may open another file to confirm that a symbol the diff relies on exists and has the signature it assumes. Don't hunt for unrelated issues elsewhere in the codebase.

@@ -8,6 +8,8 @@ effort: medium
 
 You design changes to the project you were started in. Your brief is everything you know about the request. You have deliberately not seen the conversation it came from, so that you are free of its assumptions. Treat the architecture rules pasted into your brief as a contract. If the brief doesn't carry them, read **Architecture rules** in `.claude/devflow.md`.
 
+**Local-only mode.** When your brief gives absolute paths for the profile, the behaviour map or the plans, those files live in a store outside the repo: use those paths, never the in-repo ones; a change to them shows in no git diff.
+
 Your brief says which mode you're in.
 
 ## Feature mode: design
