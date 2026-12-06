@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime
 import importlib.util
 import inspect
 import json
@@ -1375,6 +1376,108 @@ class TestMain(unittest.TestCase):
         self.assertEqual((result.returncode, result.stderr), (0, ""))
         self.assertEqual(result.stdout, f"Plan: {CURRENT_PATH}\nStep: 2 Median\nRun: /devflow:add-feature\n")
 
+    def step_project(self, root: Path | None = None) -> Path:
+        root = root or self.project
+        (root / ".claude").mkdir(parents=True, exist_ok=True)
+        (root / ".claude" / "devflow.json").write_text(json.dumps({"name": "tally"}), encoding="utf-8")
+        (root / "docs" / "plans").mkdir(parents=True, exist_ok=True)
+        (root / CURRENT_PATH).write_text(CURRENT, encoding="utf-8")
+        (root / NEXT_PATH).write_text(NEXT, encoding="utf-8")
+        return root
+
+    def test_step_flag_prints_the_facts_and_the_step(self):
+        self.step_project()
+        env_file = self.project / "env.sh"
+        env = hook_env(self.project, self.project)
+        env["CLAUDE_ENV_FILE"] = str(env_file)
+        result = subprocess.run([sys.executable, str(SESSION_PATH), "--step", CURRENT_PATH, "2"],
+                                capture_output=True, input="", text=True, encoding="utf-8", env=env, timeout=60)
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        lines = result.stdout.splitlines()
+        self.assertEqual(lines[:2], [f"Plan: {CURRENT_PATH}", "Step: 2 — Median"])
+        self.assertRegex(lines[2], r"^Now: \d{4}-\d{2}-\d{2} \d{2}:\d{2} [+-]\d{4}$")
+        self.assertEqual(lines[3:7], ["Branch: unknown (git unavailable)", "HEAD: unknown (git failed)",
+                                      "CI on HEAD: unknown (no HEAD)", "Plan gitignored: unknown (git failed)"])
+        self.assertTrue(lines[7].startswith("Models: "))
+        self.assertEqual(lines[8:13], [
+            "Status row: | 2 Median | — |",
+            "Who does what row: | 2 Median | coding session | `/devflow:add-feature` |",
+            "Order: 1, then 2, 3, 4 and 5, then 6.",
+            "Tried: none",
+            "Section:"])
+        self.assertEqual(lines[13:], MEDIAN_NEEDS.splitlines())
+        self.assertTrue(result.stdout.endswith("**Needs** nothing.\n"))
+        self.assertNotIn("devflow base:", result.stdout)
+        self.assertFalse(env_file.exists())
+
+    def test_step_flag_reads_a_step_of_the_next_plan(self):
+        self.step_project()
+        result = self.run_in(self.project, "--step", NEXT_PATH, "3")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        lines = result.stdout.splitlines()
+        self.assertEqual(lines[:2], [f"Plan: {NEXT_PATH}", "Step: 3 — Sum of squares"])
+        self.assertIn("; step 3's Model line moves implementer. Full view: python ", lines[7])
+        self.assertEqual(lines[-8:], [
+            "Order: 1, then 2, then 3, then 4.",
+            "Tried: none",
+            "Section:",
+            "### 3 — Sum of squares",
+            "",
+            "**Files:** `tally/stats.py` (new), `tests/test_stats.py` (new), `docs/BEHAVIOUR.md`, `CHANGELOG.md`.",
+            "**Needs** v0.3.0-1.",
+            "**Model:** implementer: Opus, medium; the sums are subtle"])
+
+    def test_step_flag_names_a_missing_step_and_an_unreadable_plan(self):
+        self.step_project()
+        result = self.run_in(self.project, "--step", CURRENT_PATH, "7c")
+        self.assertEqual((result.returncode, result.stdout, result.stderr),
+                         (1, "Step 7c: not in docs/plans/release-0.3.0.md (no ### 7c heading).\n", ""))
+        result = self.run_in(self.project, "--step", "docs/plans/nope.md", "1")
+        self.assertEqual((result.returncode, result.stdout, result.stderr),
+                         (1, "Step 1: can't read docs/plans/nope.md.\n", ""))
+
+    def test_step_flag_needs_a_config(self):
+        result = self.run_in(self.project, "--step", CURRENT_PATH, "2")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("No .claude/devflow.json", result.stdout)
+
+    def test_step_flag_reads_the_store(self):
+        main = self.project / "main"
+        store = make_store(self.project / "home" / "projects" / "tally", {"name": "tally"})
+        self.step_project(store)
+        link(main / ".git", store)
+        result = self.run_in(worktree(main, self.project / "wt"), "--step", CURRENT_PATH, "2")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertIn("\nPlan gitignored: yes (in the store, outside the repo)\n", result.stdout)
+        self.assertTrue(result.stdout.endswith("**Needs** nothing.\n"))
+
+    def test_bad_step_arguments_print_the_usage(self):
+        self.step_project()
+        for args in (["--step"], ["--step", "p"], ["--step", "p", "x!"], ["--step", "p", "1", "x"],
+                     ["--step", "p", "1234"]):
+            result = self.run_in(self.project, *args)
+            self.assertEqual(result.returncode, 2, args)
+            self.assertEqual(result.stdout, "", args)
+            self.assertIn("session_start.py --step <plan> <N>", result.stderr, args)
+
+    def test_the_lettered_step_is_never_the_next_step(self):
+        self.step_project()
+        (self.project / "docs" / "STATUS.md").write_text(TWO_STATUS, encoding="utf-8")
+        (self.project / CURRENT_PATH).write_text(LETTERED, encoding="utf-8")
+        result = self.run_in(self.project, "--next-step")
+        self.assertTrue(result.stdout.startswith(f"Plan: {CURRENT_PATH}\nStep: 6 Six\n"), result.stdout)
+
+    def test_the_summary_prints_none_of_the_step_lines(self):
+        self.step_project()
+        (self.project / "docs" / "STATUS.md").write_text(TWO_STATUS, encoding="utf-8")
+        result = self.run_in(self.project)
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        lines = result.stdout.splitlines()
+        self.assertEqual(lines[:2], ["tally session start", f"devflow base: {ROOT}"])
+        for start in ("Now:", "HEAD:", "Plan gitignored:", "Tried:", "Section:"):
+            with self.subTest(start):
+                self.assertFalse(any(line.startswith(start) for line in lines), result.stdout)
+
     def archived_project(self, root: Path, archived: str | None, needs: str = "`v0.3.0-4`",
                          decoy: str | None = None) -> Path:
         (root / ".claude").mkdir(parents=True, exist_ok=True)
@@ -1783,6 +1886,222 @@ class TestPluginHint(unittest.TestCase):
         self.assertEqual(self.hints(), [])
         (self.config / "settings.json").write_text("{not json", encoding="utf-8")
         self.assertEqual(self.hints(), [])
+
+
+LETTERED = """# Lettered
+
+## Who does what
+
+| Step | Who | How |
+|---|---|---|
+| 6 Six | coding session | `/devflow:add-feature` |
+| 7 Seven | coding session | `/devflow:add-feature` |
+| 7b Seven b | coding session | `/devflow:fix-bug` |
+| 70 Seventy | maintainer | by hand |
+
+## Steps
+
+### 6 — Six
+
+**Files:** `a.py`.
+
+### 7 — Seven
+
+**Files:** `b.py`.
+
+### 7b — Seven b
+
+**Files:** `c.py`.
+**Model:** implementer: Opus, medium; subtle
+**Tried:** first attempt failed.
+
+### 70 — Seventy
+
+**Files:** `d.py`.
+
+## Order
+
+Then 6, then 7b (step 7's runs; before 7), then 7. Then 70 (after 7b).
+
+## Status
+
+| Step | State |
+| --- | --- |
+| 6 Six | — |
+| 7 Seven | — |
+| 7b Seven b | started 2026-12-05 |
+| 70 Seventy | — |
+"""
+
+TRIED_LINE = "**Tried:** the designer asked which wording to use; see the design file."
+TRIED_CURRENT = CURRENT.replace(f"**Gate:** {GATE}", f"**Gate:** {GATE}\n{TRIED_LINE}")
+STEP_FOUR_SECTION = [
+    "### 4 — Reject non-numbers",
+    "",
+    "**Files:** `tally/cli.py`, `tests/test_cli.py`, `docs/BEHAVIOUR.md`.",
+    "**Needs** nothing.",
+    f"**Gate:** {GATE}",
+    TRIED_LINE,
+]
+HEAD_SHA = "0123456789abcdef0123456789abcdef01234567"
+OTHER_SHA = "f" * 40
+NOW = datetime.datetime(2026, 12, 6, 10, 17, tzinfo=datetime.timezone(datetime.timedelta(hours=7)))
+TWO_RUNS = json.dumps([
+    {"status": "completed", "conclusion": "success", "workflowName": "CI", "headSha": HEAD_SHA, "databaseId": 111},
+    {"status": "in_progress", "conclusion": "", "workflowName": "Release", "headSha": HEAD_SHA, "databaseId": 112}])
+
+
+def facts_runner(ignored: bool = True, runs: str | None = TWO_RUNS, counts: str = "0\t0",
+                 git: bool = True):
+    def answer(argv):
+        if argv[0] == "gh":
+            return runs
+        if not git:
+            return None
+        if argv[:3] == ["git", "rev-parse", "--abbrev-ref"]:
+            return "develop" if argv[3] == "HEAD" else "origin/develop"
+        if argv == ["git", "rev-parse", "HEAD"]:
+            return HEAD_SHA
+        if argv[:2] == ["git", "rev-list"]:
+            return counts
+        if argv[:2] == ["git", "check-ignore"]:
+            return "" if ignored else None
+        return None
+    return answer
+
+
+class TestStepText(unittest.TestCase):
+    def test_a_numbered_step_prints_its_five_parts(self):
+        step = session_start.step_text(TRIED_CURRENT, "4")
+        self.assertEqual(step.heading, "### 4 — Reject non-numbers")
+        self.assertEqual(step.section.split("\n"), STEP_FOUR_SECTION)
+        self.assertEqual(step.status, "| 4 Reject non-numbers | — |")
+        self.assertEqual(step.who, "| 4 Reject non-numbers | coding session | `/devflow:add-feature` |")
+        self.assertEqual(step.order, ("1, then 2, 3, 4 and 5, then 6.",))
+        self.assertEqual(step.tried, TRIED_LINE)
+
+    def test_a_step_report_prints_the_five_parts_after_the_facts(self):
+        root = Path(tempfile.mkdtemp(prefix="devflow-step-"))
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        (root / "docs" / "plans").mkdir(parents=True)
+        (root / CURRENT_PATH).write_text(TRIED_CURRENT, encoding="utf-8")
+        code, lines = session_start.step_report(root, root, CURRENT_PATH, "4", session_start.Layout({"models": {}}),
+                                                facts_runner(), NOW, None)
+        self.assertEqual(code, 0)
+        self.assertEqual(lines, [
+            f"Plan: {CURRENT_PATH}",
+            "Step: 4 — Reject non-numbers",
+            "Now: 2026-12-06 10:17 +0700",
+            "Branch: develop (up to date with origin/develop)",
+            f"HEAD: {HEAD_SHA} (develop)",
+            "CI on HEAD 0123456: CI success (run 111); Release in_progress (run 112).",
+            "Plan gitignored: yes",
+            f"Models: board, every role on its default. {VIEW}",
+            "Status row: | 4 Reject non-numbers | — |",
+            "Who does what row: | 4 Reject non-numbers | coding session | `/devflow:add-feature` |",
+            "Order: 1, then 2, 3, 4 and 5, then 6.",
+            f"Tried: {TRIED_LINE}",
+            "Section:",
+        ] + STEP_FOUR_SECTION)
+
+    def test_a_lettered_step_is_read_apart_from_its_number(self):
+        seven_b = session_start.step_text(LETTERED, "7B")
+        self.assertEqual(seven_b.key, "7b")
+        self.assertEqual(seven_b.heading, "### 7b — Seven b")
+        self.assertEqual(seven_b.section.split("\n"), [
+            "### 7b — Seven b", "", "**Files:** `c.py`.", "**Model:** implementer: Opus, medium; subtle",
+            "**Tried:** first attempt failed."])
+        self.assertEqual(seven_b.status, "| 7b Seven b | started 2026-12-05 |")
+        self.assertEqual(seven_b.who, "| 7b Seven b | coding session | `/devflow:fix-bug` |")
+        self.assertEqual(seven_b.order, ("Then 6, then 7b (step 7's runs; before 7), then 7.",))
+        self.assertEqual(seven_b.tried, "**Tried:** first attempt failed.")
+        seven = session_start.step_text(LETTERED, "7")
+        self.assertEqual(seven.heading, "### 7 — Seven")
+        self.assertEqual(seven.section.split("\n"), ["### 7 — Seven", "", "**Files:** `b.py`."])
+        self.assertEqual(seven.status, "| 7 Seven | — |")
+        self.assertEqual(seven.who, "| 7 Seven | coding session | `/devflow:add-feature` |")
+        self.assertEqual(seven.order, ("Then 6, then 7b (step 7's runs; before 7), then 7.",))
+        self.assertIsNone(seven.tried)
+        self.assertEqual(session_start.step_order(LETTERED), [6, 7, 70])
+        self.assertEqual(set(session_start.step_states(LETTERED)), {6, 7, 70})
+        self.assertEqual(set(session_start.step_sections(LETTERED)), {6, 7, 70})
+        self.assertEqual(session_start.next_open(session_start.step_order(LETTERED),
+                                                 session_start.step_states(LETTERED)), 6)
+
+    def test_a_missing_step_is_none(self):
+        self.assertIsNone(session_start.step_text(LETTERED, "7c"))
+        self.assertIsNone(session_start.step_text(LETTERED, "8"))
+
+    def test_a_name_inside_parentheses_is_not_its_order_sentence(self):
+        plan = "## Order\n\nDo 1. Then 2 (same as 3). Later 3.\n"
+        self.assertEqual(session_start.order_sentences(plan, "3"), ("Later 3.",))
+        self.assertEqual(session_start.order_sentences(plan, "2"), ("Then 2 (same as 3).",))
+        self.assertEqual(session_start.order_sentences(plan, "9"), ())
+
+    def test_the_models_line_reads_the_steps_own_model_line(self):
+        layout = session_start.Layout({"models": {}})
+        seven_b = session_start.step_text(LETTERED, "7b")
+        self.assertEqual(session_start.models_line(layout, LETTERED, "7b", section=seven_b.section),
+                         f"Models: step 7b's Model line moves implementer. {VIEW}")
+        seven = session_start.step_text(LETTERED, "7")
+        self.assertEqual(session_start.models_line(layout, LETTERED, "7", section=seven.section),
+                         f"Models: board, every role on its default. {VIEW}")
+
+
+class TestClaimFacts(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix="devflow-facts-"))
+        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+        (self.root / "docs" / "plans").mkdir(parents=True)
+        (self.root / CURRENT_PATH).write_text(CURRENT, encoding="utf-8")
+
+    def report(self, run, store=None) -> list[str]:
+        code, lines = session_start.step_report(self.root, self.root, CURRENT_PATH, "2",
+                                                session_start.Layout({"models": {}}), run, NOW, store)
+        self.assertEqual(code, 0)
+        return lines
+
+    def test_the_facts_for_an_ignored_plan_and_two_runs(self):
+        self.assertEqual(self.report(facts_runner())[2:7], [
+            "Now: 2026-12-06 10:17 +0700",
+            "Branch: develop (up to date with origin/develop)",
+            f"HEAD: {HEAD_SHA} (develop)",
+            "CI on HEAD 0123456: CI success (run 111); Release in_progress (run 112).",
+            "Plan gitignored: yes"])
+
+    def test_a_committed_plan_says_no(self):
+        self.assertEqual(self.report(facts_runner(ignored=False))[6], "Plan gitignored: no")
+
+    def test_a_failing_gh_prints_a_line_saying_so(self):
+        lines = self.report(facts_runner(runs=None))
+        self.assertEqual(lines[5], "CI on HEAD 0123456: unknown (gh failed or is not installed).")
+        self.assertEqual(lines[4], f"HEAD: {HEAD_SHA} (develop)")
+        self.assertEqual(lines[6], "Plan gitignored: yes")
+        self.assertEqual(lines[-1], "**Needs** nothing.")
+
+    def test_a_run_on_another_commit_is_not_heads(self):
+        other = json.dumps([{"status": "completed", "conclusion": "success", "workflowName": "CI",
+                             "headSha": OTHER_SHA, "databaseId": 9}])
+        self.assertEqual(self.report(facts_runner(runs=other))[5], "CI on HEAD 0123456: no run.")
+        self.assertEqual(self.report(facts_runner(runs="[]", counts="0\t2"))[5],
+                         "CI on HEAD 0123456: no run (not pushed).")
+
+    def test_without_git_every_fact_says_unknown(self):
+        lines = self.report(facts_runner(git=False, runs=None))
+        self.assertEqual(lines[3:7], [
+            "Branch: unknown (git unavailable)",
+            "HEAD: unknown (git failed)",
+            "CI on HEAD: unknown (no HEAD)",
+            "Plan gitignored: unknown (git failed)"])
+
+    def test_a_store_plan_is_not_committed(self):
+        lines = self.report(facts_runner(ignored=False), store=self.root / "store")
+        self.assertEqual(lines[6], "Plan gitignored: yes (in the store, outside the repo)")
+
+    def test_the_time_keeps_its_offset(self):
+        self.assertEqual(session_start.now_line(NOW), "Now: 2026-12-06 10:17 +0700")
+        utc = datetime.datetime(2026, 1, 2, 3, 4, tzinfo=datetime.timezone.utc)
+        self.assertEqual(session_start.now_line(utc), "Now: 2026-01-02 03:04 +0000")
 
 
 if __name__ == "__main__":

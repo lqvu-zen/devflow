@@ -42,7 +42,7 @@ Everything specific to this project is in **`.claude/devflow.md`**: **Project**,
 
 **If the `devflow:*` agent types aren't listed**, fall back to `subagent_type: "general-purpose"` with the `model` and `effort` the board command prints for that role, and paste the plugin's `agents/<name>.md` (two folders up from this skill's base directory) at the top of the brief.
 
-**When the work is a step from a release plan**, paste the whole step section verbatim, from its `### N —` heading to the next heading, into the diagnosis, fix and review briefs. That includes its **Needs** and **Done when** lines and its `**Tried:**` line, if it has one. Tell the designer to read Tried and not repeat an approach it lists unless it says why this time is different. Report the step's "needs a human" items.
+**When the work is a step from a release plan**, paste the whole step section verbatim, from its `### N —` heading to the next heading, as `--step` prints it after `Section:`, into the diagnosis, fix and review briefs. That includes its **Needs** and **Done when** lines and its `**Tried:**` line, if it has one. Tell the designer to read Tried and not repeat an approach it lists unless it says why this time is different. Report the step's "needs a human" items.
 
 ## The behaviour map (`docs/BEHAVIOUR.md`)
 
@@ -66,7 +66,7 @@ and adds that check in the same commit. The designer names the missing check in 
 
 ## Before you start, and where you stop
 
-**Claim your step**, **check CI on HEAD first**, **commit status and plan edits, never revert them**, **stop at a `**Gate:**` line**, **keep to the step's Files line** and **edit the plan one row at a time** work exactly as in `add-feature` (in this plugin, `skills/add-feature/SKILL.md`, "Before you start, and where you stop"). Read that section and follow it. In short: a step with a Files line edits and commits only those files and asks before touching another (the behaviour map, the area docs, and the plan's own Status row are always allowed).
+**Read your step with one command**, **claim your step**, **check CI on HEAD first**, **commit status and plan edits, never revert them**, **stop at a `**Gate:**` line**, **keep to the step's Files line** and **edit the plan one row at a time** work exactly as in `add-feature` (in this plugin, `skills/add-feature/SKILL.md`, "Before you start, and where you stop"). Read that section and follow it. In short: a step with a Files line edits and commits only those files and asks before touching another (the behaviour map, the area docs, and the plan's own Status row are always allowed).
 
 **Edit the plan one row at a time.** Change only your step's Status row and its `**Tried:**` line, in place, with the Edit tool. Never rewrite a plan file with Write, a script, `sed` or a regex. Where the plan is gitignored (`git check-ignore -q <plan>` succeeds), save the edit and don't commit or push it; where it is committed, commit and push it as before.
 

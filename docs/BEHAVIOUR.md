@@ -33,7 +33,7 @@ Each entry is one line the user would recognise, **every surface** it appears on
 | Area | File | Rows |
 | --- | --- | --- |
 | Guard | `docs/behaviour/guard.md` | GD-01 to GD-19 |
-| Session start | `docs/behaviour/session-start.md` | SS-01 to SS-09 |
+| Session start | `docs/behaviour/session-start.md` | SS-01 to SS-10 |
 | CI check | `docs/behaviour/ci-check.md` | CK-01 to CK-10 |
 | Process-escape review | `docs/behaviour/process-escape-review.md` | PE-01 to PE-05 |
 | Workflow skills: the pipeline | `docs/behaviour/workflow-pipeline.md` | WF-01 to WF-08, WF-11, WF-20, WF-26, WF-37, WF-40 to WF-45, WF-47, WF-52 to WF-53 |

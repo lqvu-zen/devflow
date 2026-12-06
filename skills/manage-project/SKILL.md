@@ -84,7 +84,7 @@ Plans live in the plans folder as `release-X.Y.Z.md` and use the format of the p
    - the **Order** section (bug fixes before features, the release test phase just before the release); a step to fix a flaky test goes first, ahead of bug fixes and features;
    - a new row in the **Status** table, `| N title | — |`.
 
-A new step has no `**Tried:**` line; coding sessions write it when they stop. When you edit an existing step, keep its Tried line exactly as it is.
+A new step has no `**Tried:**` line; coding sessions write it when they stop. When you edit an existing step, keep its Tried line exactly as it is. To read an existing step (its section, Status row, Who does what row, Order sentences and Tried line), run `python <plugin>/hooks/session_start.py --step <plan> <N>` (`hooks/` is two folders up from this skill's base directory) instead of searching the plan.
 
 Then give the maintainer the coding session's paste-ready prompt.
 

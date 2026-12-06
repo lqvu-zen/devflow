@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime
 import fnmatch
 import json
 import os
@@ -157,9 +158,9 @@ def _describe(runs: list) -> str:
     return f"CI {latest.get('status') or 'unknown'}"
 
 
-def _runs_for(run: Runner, sha: str) -> list | None:
-    out = run(["gh", "run", "list", "--commit", sha, "--limit", "1",
-               "--json", "status,conclusion,workflowName"])
+def _runs_for(run: Runner, sha: str, limit: int = 1) -> list | None:
+    out = run(["gh", "run", "list", "--commit", sha, "--limit", str(limit),
+               "--json", "status,conclusion,workflowName,headSha,databaseId"])
     if out is None:
         return None
     try:
@@ -186,6 +187,50 @@ def ci_line(run: Runner, head: str, upstream: str, ahead: int) -> str:
         return (f"CI on HEAD {short}: no run (not pushed). "
                 f"{upstream} {upstream_sha[:7]}: {_describe(upstream_runs)}.")
     return f"CI on HEAD {short}: no run yet."
+
+
+def now_line(now: datetime.datetime) -> str:
+    return "Now: " + now.strftime("%Y-%m-%d %H:%M %z")
+
+
+def head_line(state: tuple[str, str, int, int, str]) -> str:
+    branch, _upstream, _ahead, _behind, head = state
+    if not head:
+        return "HEAD: unknown (git failed)"
+    return f"HEAD: {head} ({branch})"
+
+
+def _run_clause(entry: dict) -> str:
+    name = entry.get("workflowName") or "run"
+    outcome = (entry.get("conclusion") or "finished") if entry.get("status") == "completed" \
+        else (entry.get("status") or "unknown")
+    clause = f"{name} {outcome}"
+    if entry.get("databaseId") is not None:
+        clause += f" (run {entry['databaseId']})"
+    return clause
+
+
+def ci_fact_line(run: Runner, head: str, upstream: str, ahead: int) -> str:
+    if not head:
+        return "CI on HEAD: unknown (no HEAD)"
+    short = head[:7]
+    runs = _runs_for(run, head, limit=10)
+    if runs is None:
+        return f"CI on HEAD {short}: unknown (gh failed or is not installed)."
+    mine = [entry for entry in runs
+            if isinstance(entry, dict) and entry.get("headSha", head) == head]
+    if not mine:
+        return f"CI on HEAD {short}: no run{' (not pushed)' if ahead else ''}."
+    return f"CI on HEAD {short}: " + "; ".join(_run_clause(entry) for entry in mine) + "."
+
+
+def ignored_line(run: Runner, plan: str, head: str, store: Path | None) -> str:
+    if store is not None:
+        return "Plan gitignored: yes (in the store, outside the repo)"
+    if not head:
+        return "Plan gitignored: unknown (git failed)"
+    ignored = run(["git", "check-ignore", "-q", "--", plan]) is not None
+    return "Plan gitignored: " + ("yes" if ignored else "no")
 
 
 def current_plan(status_md: str, layout: Layout = DEFAULT_LAYOUT) -> str | None:
@@ -216,17 +261,22 @@ def _section(markdown: str, title: str) -> str:
 _NUMBER = re.compile(r"(?<![\w\-/.])(\d{1,3})(?![\w\-/]|\.\w)")
 
 
+def _order_text(line: str) -> str:
+    text = re.sub(r"`[^`]*`", " ", line)
+    text = re.sub(r"^\s*(?:\d+\.|[-*])\s+", " ", text)
+    text = re.sub(r"\*\*(\s*\d{1,3}\s*)\*\*", r" \1 ", text)
+    text = re.sub(r"\*\*.*?\*\*", " ", text)
+    previous = None
+    while previous != text:
+        previous = text
+        text = re.sub(r"\([^()]*\)", " ", text)
+    return text
+
+
 def step_order(plan_md: str) -> list[int]:
     order: list[int] = []
     for line in _section(plan_md, "Order").splitlines():
-        text = re.sub(r"`[^`]*`", " ", line)
-        text = re.sub(r"^\s*(?:\d+\.|[-*])\s+", " ", text)
-        text = re.sub(r"\*\*(\s*\d{1,3}\s*)\*\*", r" \1 ", text)
-        text = re.sub(r"\*\*.*?\*\*", " ", text)
-        previous = None
-        while previous != text:
-            previous = text
-            text = re.sub(r"\([^()]*\)", " ", text)
+        text = _order_text(line)
         for match in _NUMBER.finditer(text):
             number = int(match.group(1))
             if number not in order:
@@ -327,6 +377,83 @@ def who_rows(plan_md: str) -> dict[int, tuple[str, str]]:
         if match:
             rows[int(match.group(1))] = (match.group(2), match.group(3))
     return rows
+
+
+STEP_FLAG = "--step"
+_STEP_KEY = re.compile(r"\d{1,3}[a-z]?")
+
+
+def _key_pattern(key: str) -> re.Pattern:
+    return re.compile(r"(?<![\w\-/.])" + re.escape(key) + r"(?![\w\-/]|\.\w)")
+
+
+class StepText(NamedTuple):
+    key: str
+    heading: str
+    section: str
+    status: Optional[str]
+    who: Optional[str]
+    order: tuple[str, ...]
+    tried: Optional[str]
+
+
+def _sentences(line: str) -> list[str]:
+    text = re.sub(r"^\s*(?:\d+\.|[-*])\s+", "", line)
+    found: list[str] = []
+    depth = 0
+    ticks = False
+    start = 0
+    for index, char in enumerate(text):
+        if char == "`":
+            ticks = not ticks
+        elif ticks:
+            continue
+        elif char == "(":
+            depth += 1
+        elif char == ")":
+            depth = max(0, depth - 1)
+        elif char in ".!?" and depth == 0 and (index + 1 == len(text) or text[index + 1].isspace()):
+            found.append(text[start:index + 1].strip())
+            start = index + 1
+    found.append(text[start:].strip())
+    return [sentence for sentence in found if sentence]
+
+
+def order_sentences(plan_md: str, key: str) -> tuple[str, ...]:
+    pattern = _key_pattern(key.lower())
+    kept: list[str] = []
+    for line in _section(plan_md, "Order").splitlines():
+        for sentence in _sentences(line):
+            if pattern.search(_order_text(sentence)):
+                kept.append(sentence)
+    return tuple(kept)
+
+
+def _row(plan_md: str, title: str, key: str) -> str | None:
+    pattern = re.compile(r"^\|\s*(?:\*\*)?" + re.escape(key) + r"(?:\*\*)?(?!\w)")
+    for line in _section(plan_md, title).splitlines():
+        if pattern.match(line.strip()):
+            return line
+    return None
+
+
+def step_text(plan_md: str, key: str) -> StepText | None:
+    key = key.lower()
+    heading = re.compile(r"^###\s+" + re.escape(key) + r"(?!\w)")
+    lines = plan_md.splitlines()
+    first = next((i for i, line in enumerate(lines) if heading.match(line)), None)
+    if first is None:
+        return None
+    body = [lines[first]]
+    for line in lines[first + 1:]:
+        if line.startswith("## ") or line.startswith("### "):
+            break
+        body.append(line)
+    while len(body) > 1 and not body[-1].strip():
+        body.pop()
+    tried = next((line for line in body[1:] if re.match(r"^\s*\*\*Tried:?\*\*", line)), None)
+    return StepText(key, lines[first], "\n".join(body), _row(plan_md, "Status", key),
+                    _row(plan_md, "Who does what", key), order_sentences(plan_md, key), tried)
 
 
 _SKILL = re.compile(r"/(devflow(?:-\w+)?):([\w-]+)")
@@ -907,8 +1034,9 @@ def session_model_id(hook: Mapping[str, Any]) -> str | None:
     return None
 
 
-def models_line(layout: Layout, plan_md: str | None, step: int | None = None,
-                session_id: str | None = None, quiet: bool = False) -> str | None:
+def models_line(layout: Layout, plan_md: str | None, step: int | str | None = None,
+                session_id: str | None = None, quiet: bool = False,
+                section: str | None = None) -> str | None:
     try:
         if step is None and plan_md:
             step = next_open(step_order(plan_md), step_states(plan_md))
@@ -916,7 +1044,11 @@ def models_line(layout: Layout, plan_md: str | None, step: int | None = None,
             sys.path.insert(0, str(TOOLS_DIR))
         import model_check
         config = {"models": layout.models} if layout.has_board else {}
-        step_lines = model_check.step_model_lines(plan_md).get(step, []) if plan_md and step is not None else []
+        if section is not None:
+            step_lines = [model_check.LINE_PREFIX.sub("", line.strip(), count=1).strip()
+                          for line in section.splitlines() if model_check.LINE_PREFIX.match(line)]
+        else:
+            step_lines = model_check.step_model_lines(plan_md).get(step, []) if plan_md and step is not None else []
         pins = model_check.load_pins(model_check.PINS_DIR)
         session = model_check.family(session_id) if session_id else None
         raw, _where, _notes = model_check.read_user_defaults(os.environ, model_check.default_user_settings())
@@ -1044,15 +1176,53 @@ def next_step_lines(project: Path, layout: Layout = DEFAULT_LAYOUT,
     return lines
 
 
+def _plan_path(plan: str) -> str:
+    form = plan.replace("\\", "/")
+    while form.startswith("./"):
+        form = form[2:]
+    return form
+
+
+def step_report(project: Path, root: Path, plan: str, key: str, layout: Layout, run: Runner,
+                now: datetime.datetime, store: Path | None) -> tuple[int, list[str]]:
+    key = key.lower()
+    plan = _plan_path(plan)
+    plan_md = _read(root / plan)
+    if plan_md is None:
+        return 1, [f"Step {key}: can't read {plan}."]
+    step = step_text(plan_md, key)
+    if step is None:
+        return 1, [f"Step {key}: not in {plan} (no ### {key} heading)."]
+    state = upstream_state(run)
+    _branch, upstream, ahead, _behind, head = state
+    lines = [f"Plan: {plan}", f"Step: {step.heading[3:].strip()}", now_line(now), branch_line(state),
+             head_line(state), ci_fact_line(run, head, upstream, ahead),
+             ignored_line(run, plan, head, store)]
+    lines.append(models_line(layout, plan_md, key, section=step.section) or "Models: none")
+    lines.append(f"Status row: {step.status if step.status is not None else 'none'}")
+    lines.append(f"Who does what row: {step.who if step.who is not None else 'none'}")
+    if step.order:
+        lines += [f"Order: {sentence}" for sentence in step.order]
+    else:
+        lines.append("Order: not named in the Order section.")
+    lines.append(f"Tried: {step.tried if step.tried is not None else 'none'}")
+    lines.append("Section:")
+    lines += step.section.split("\n")
+    return 0, lines
+
+
 NEXT_STEP_FLAG = "--next-step"
+USAGE = (f"usage: session_start.py [{NEXT_STEP_FLAG}]\n"
+         f"       session_start.py {STEP_FLAG} <plan> <N>")
 
 
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else list(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    if args and args != [NEXT_STEP_FLAG]:
-        print(f"usage: session_start.py [{NEXT_STEP_FLAG}]", file=sys.stderr)
+    stepping = len(args) == 3 and args[0] == STEP_FLAG and bool(_STEP_KEY.fullmatch(args[2].lower()))
+    if args and args != [NEXT_STEP_FLAG] and not stepping:
+        print(USAGE, file=sys.stderr)
         return 2
     project = Path(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
     try:
@@ -1062,6 +1232,12 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"No .claude/devflow.json in {project}: run /devflow:setup first.")
                 return 1
             return 0
+        if stepping:
+            code, lines = step_report(project, found.root, args[1], args[2], Layout(found.config),
+                                      runner_until(time.monotonic() + DEADLINE_SECONDS, str(project)),
+                                      datetime.datetime.now().astimezone(), found.store)
+            print("\n".join(lines))
+            return code
         if args:
             text = "\n".join(next_step_lines(found.root, Layout(found.config), project_skills(project)))
         else:

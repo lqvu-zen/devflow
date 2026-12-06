@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime
 import fnmatch
 import importlib.util
 import os
@@ -80,6 +81,7 @@ SHARED_LIST = "the rules every skill shares"
 BEFORE_YOU_START = "Before you start, and where you stop"
 SHARED_RULES = {
     STOP_RULES: "Stop rules",
+    "**Read your step with one command.**": BEFORE_YOU_START,
     "**Claim your step before anything else.**": BEFORE_YOU_START,
     "**Edit the plan one row at a time.**": BEFORE_YOU_START,
     "**Check CI on HEAD first**": BEFORE_YOU_START,
@@ -3006,6 +3008,43 @@ class TestBehaviourMap(unittest.TestCase):
             _write(root / session_start.BEHAVIOUR_AREAS / "one.md", _map_row("AA-01"))
             self.assertEqual(_areas_table(root / session_start.BEHAVIOUR_MAP), {"docs/behaviour/one.md": ["AA-01"]})
             self.assertEqual(_map_problems(root), [])
+
+
+STEP_COMMAND = "`python <plugin>/hooks/session_start.py --step <plan> <N>`"
+STEP_COMMAND_SHORT = "`session_start.py --step <plan> <N>`"
+STEP_LEAD_IN = "**Read your step with one command.**"
+STEP_PASTE = ", as `--step` prints it after `Section:`, "
+STEP_PLAN_LEAD_IN = "**When the work is a step from a release plan**"
+STEP_CI = "the `CI on HEAD` line `--step` printed"
+STEP_LINES = ("Now:", "HEAD:", "CI on HEAD", "Plan gitignored:", "Models:", "Status row:", "Who does what row:",
+              "Order:", "Tried:", "Section:")
+
+
+class TestStepCommand(unittest.TestCase):
+    def test_the_skills_read_the_step_from_session_start(self):
+        self.assertIn(STEP_COMMAND, _paragraph(ADD_FEATURE, STEP_LEAD_IN))
+        self.assertIn("**Read your step with one command**", _section(FIX_BUG, "## " + BEFORE_YOU_START))
+        self.assertIn(STEP_COMMAND_SHORT, _reattached_text(NEXT_STEP))
+        self.assertIn(STEP_COMMAND, _reattached_text(MANAGE_PROJECT))
+        for skill in (ADD_FEATURE, FIX_BUG):
+            with self.subTest(skill.parent.name):
+                self.assertIn(STEP_PASTE, _paragraph(skill, STEP_PLAN_LEAD_IN))
+        self.assertIn(STEP_CI, _paragraph(ADD_FEATURE, "**Check CI on HEAD first**"))
+
+    def test_every_line_the_skill_names_is_printed(self):
+        paragraph = _paragraph(ADD_FEATURE, STEP_LEAD_IN)
+        session_start = _session_start()
+        now = datetime.datetime(2026, 12, 6, 10, 17, tzinfo=datetime.timezone(datetime.timedelta(hours=7)))
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            _write(root / "docs" / "plans" / "release-1.0.0.md", "# Plan\r\n\r\n### 2 — X\r\n\r\nWhat.\r\n")
+            code, lines = session_start.step_report(root, root, "docs/plans/release-1.0.0.md", "2",
+                                                    session_start.Layout({}), lambda argv: None, now, None)
+        self.assertEqual(code, 0, lines)
+        for start in STEP_LINES:
+            with self.subTest(start):
+                self.assertIn("`" + start, paragraph)
+                self.assertTrue(any(line.startswith(start) for line in lines), lines)
 
 
 if __name__ == "__main__":
