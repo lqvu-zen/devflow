@@ -3072,9 +3072,12 @@ REVIEW_UI_PROFILE_STEP = "2. When the profile exists"
 
 class TestLocalOnlyMode(unittest.TestCase):
     def test_the_skills_and_the_manager_state_the_rule_once_in_the_same_words(self):
-        for path in (ADD_FEATURE, FIX_BUG, RELEASE, SESSIONS):
+        for path in (ADD_FEATURE, FIX_BUG, RELEASE, SESSIONS, MANAGE_PROJECT):
             with self.subTest(file=path.name, folder=path.parent.name):
                 self.assertEqual(path.read_text(encoding="utf-8").count(LOCAL_ONLY_RULE), 1)
+
+    def test_the_manager_states_the_rule_as_its_own_paragraph(self):
+        self.assertEqual(_paragraph(MANAGE_PROJECT, LOCAL_ONLY_LEAD_IN), LOCAL_ONLY_RULE)
 
     def test_the_rule_is_its_own_paragraph_in_the_project_profile(self):
         for path in (ADD_FEATURE, FIX_BUG, RELEASE):
@@ -3088,7 +3091,7 @@ class TestLocalOnlyMode(unittest.TestCase):
                 self.assertIn(words, LOCAL_ONLY_RULE)
 
     def test_each_agent_states_its_rule_once(self):
-        for path in (DESIGNER, IMPLEMENTER) + PART_ROLE_AGENTS:
+        for path in (DESIGNER, IMPLEMENTER, ROOT / "agents" / "planner.md") + PART_ROLE_AGENTS:
             with self.subTest(agent=path.name):
                 self.assertEqual(path.read_text(encoding="utf-8").count(LOCAL_ONLY_AGENT_RULE), 1)
                 self.assertEqual(_paragraph(path, LOCAL_ONLY_LEAD_IN), LOCAL_ONLY_AGENT_RULE)
@@ -3096,6 +3099,13 @@ class TestLocalOnlyMode(unittest.TestCase):
     def test_the_release_archives_a_store_plan_by_hand(self):
         archive = _line_starting(_reattached_text(RELEASE), "Any output means the plan is **not** complete")
         self.assertIn(LOCAL_ONLY_ARCHIVE, archive)
+
+    def test_the_manager_archives_a_store_plan_by_hand(self):
+        self.assertIn(LOCAL_ONLY_ARCHIVE, _line_starting(_reattached_text(MANAGE_PROJECT), "The paths:"))
+
+    def test_next_step_looks_for_the_profile_in_the_store(self):
+        line = _line_starting(_reattached_text(SKILLS / "next-step" / "SKILL.md"), "If `.claude/devflow.md` is missing")
+        self.assertIn("`Store:`", line)
 
     def test_review_ui_reads_the_profile_from_the_store(self):
         line = _line_starting(_reattached_text(REVIEW_UI), REVIEW_UI_PROFILE_STEP)

@@ -9,7 +9,7 @@ The next step is chosen by code, not by reading the plan again, so this skill an
 
 ## The project profile
 
-If `.claude/devflow.md` is missing, stop and tell the user to run `/devflow:setup` first.
+If `.claude/devflow.md` is missing (after a session-start `Store:` line, from that store), stop and tell the user to run `/devflow:setup` first.
 
 ## 1. Find the step
 

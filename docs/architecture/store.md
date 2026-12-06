@@ -12,7 +12,7 @@ A project can keep its devflow files (config, profile, status file, plans) in th
 3. **The callers:**
    - the guard's [`main`](../../hooks/guard.py) returns exit 0 on `None`; on a store it skips GD-06 (the status file and plans are not in the working tree) and protects the store and the stores' home from shell writes;
    - session start's [`main`](../../hooks/session_start.py) reads the profile, status file and plans under the store when there is one (its `report` takes `store`), and prints a `Store:` line;
-   - `add-feature`, `fix-bug` and `release` take the store from session start's `Store:` line and hand every agent the absolute paths of the devflow files it reads or edits (WF-54);
+   - `add-feature`, `fix-bug`, `release` and `manage-project` take the store from session start's `Store:` line and hand every agent the absolute paths of the devflow files it reads or edits (WF-54, WF-55); `next-step` looks for the profile there, and `--next-step` already reads the plan through `find`;
    - the plan runner calls the same [`find`](../../hooks/devflow_store.py) through `session_start`, and uses [`common_dir`](../../hooks/devflow_store.py) for its waiver token folder.
 
 ## Invariants
@@ -33,7 +33,7 @@ Adding a hook:
 ## Gotchas
 
 - **Paths in `.git` and `commondir` may be relative**, to the project and to the gitdir respectively, and may carry a trailing carriage return on Windows. Both the shell gate and [`_resolve`](../../hooks/devflow_store.py) / [`_first_line`](../../hooks/devflow_store.py) handle each case; a fix in one needs the same fix in the other.
-- **The store's layout mirrors the repo's paths** (`.claude/devflow.json`, `.claude/devflow.md`, the status file and plans folder at their configured paths), so code that reads those files takes a root rather than building store-specific paths. The store also holds the behaviour map's area files (`docs/behaviour/`) and the archive.
+- **The store's layout mirrors the repo's paths** (`.claude/devflow.json`, `.claude/devflow.md`, the status file and plans folder at their configured paths), so code that reads those files takes a root rather than building store-specific paths. The store also holds the behaviour map's area files (`docs/behaviour/`), the archive and the prompt book (`docs/PROMPTS.md`).
 - **The eval fixture builds a store** with `linked_store` in `evals/fixture/build.sh`: a gitignored `.devflow-store/` in the workspace and a pointer in `.git/devflow-store`.
 
 ## Flagged / unverified

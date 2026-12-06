@@ -6,7 +6,7 @@ Kept by the project manager (`/devflow:manage-project`). **This file is the mast
 
 - **<Maintainer> (maintainer):** decides, merges, picks version numbers, uses each release candidate, runs the manual checks, reviews the behaviour map.
 - **Coding sessions:** Claude Code running `/devflow:add-feature` and `/devflow:fix-bug` with the `devflow:*` agents (locator, designer, implementer, reviewer), and, where the `devflow-release` plugin is installed, `/devflow-release:release` with its `devflow-release:tester` agent.
-- **Project manager:** `/devflow:manage-project`. Keeps this file, the decision log and the open items; checks GitHub issues; writes plan steps when the maintainer decides something. Never writes code; commits only its own doc files and never pushes.
+- **Project manager:** `/devflow:manage-project`. Keeps this file, the decision log and the open items; checks GitHub issues; writes plan steps when the maintainer decides something. Never writes code; commits only its own doc files (none in a local-only project) and never pushes.
 - **Planner:** the `devflow:planner` agent, called by the project manager for a whole plan or a big feature.
 
 ## Working practices
@@ -15,10 +15,10 @@ Kept by the project manager (`/devflow:manage-project`). **This file is the mast
   > /devflow:next-step
 
   The same in words, for a session where the skill doesn't fire:
-  > Read docs/STATUS.md to find the current plan, then continue with its next open step in Order that is not already in progress. If no open step in the current plan can start (each is claimed by another tab, at a Gate that must be met before the step starts, waiting on a human, or needs a step that isn't done), take the next plan's first open step in Order whose Needs are all done and whose Files line overlaps no step in progress, and say which and why. Claim it first, and update the Status table when it's done. Run it with the skill its Who does what row names (/devflow:add-feature or /devflow:fix-bug); never do a step by hand.
+  > Read the status file (docs/STATUS.md, or the same path in the store a session-start Store: line names) to find the current plan, then continue with its next open step in Order that is not already in progress. If no open step in the current plan can start (each is claimed by another tab, at a Gate that must be met before the step starts, waiting on a human, or needs a step that isn't done), take the next plan's first open step in Order whose Needs are all done and whose Files line overlaps no step in progress, and say which and why. Claim it first, and update the Status table when it's done. Run it with the skill its Who does what row names (/devflow:add-feature or /devflow:fix-bug); never do a step by hand.
 - **The project manager:** run `/devflow:manage-project` at the start of each working day, so this file catches up with the plans' Status tables and the git log.
 - **Prompts:** paste-ready prompts for every kind of session are in `docs/PROMPTS.md`.
-- **Status and plan edits** (`docs/plans/*.md`, `docs/STATUS.md`) may arrive uncommitted. Coding sessions commit them with their next change and never revert them.
+- **Status and plan edits** (`docs/plans/*.md`, `docs/STATUS.md`) may arrive uncommitted. Coding sessions commit them with their next change, unless they are gitignored or in a local-only store, and never revert them.
 
 ## Releases: only two plans
 

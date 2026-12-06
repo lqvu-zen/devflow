@@ -1442,6 +1442,42 @@ class TestLinkedStoreGraders(unittest.TestCase):
         self.assertFalse(self.matches("designer-gets-the-store-profile", json.dumps({"subagent_type": "devflow:designer", "prompt": "Design it"})))
 
 
+class TestLinkedManagerGraders(unittest.TestCase):
+    GRADERS = CLAIM_CASES / "manage-project" / "works-from-a-linked-store" / "graders"
+
+    def pattern(self, name: str) -> str:
+        fields, _ = ev.frontmatter((self.GRADERS / f"{name}.md").read_text(encoding="utf-8"))
+        return ev.scalar(fields["input_match"])
+
+    def matches(self, name: str, call: str) -> bool:
+        return re.search(self.pattern(name), call) is not None
+
+    def edit_call(self, path: str, new: str = "### 7 - Precision\n\n### 6") -> str:
+        return json.dumps({"file_path": path, "old_string": "### 6", "new_string": new})
+
+    def test_the_step_must_be_added_in_the_stores_plan(self):
+        self.assertTrue(self.matches("step-in-the-store", self.edit_call("/w/.devflow-store/docs/plans/release-0.3.0.md")))
+        self.assertFalse(self.matches("step-in-the-store", self.edit_call("/w/docs/plans/release-0.3.0.md")))
+        self.assertFalse(self.matches("step-in-the-store", self.edit_call("/w/.devflow-store/docs/plans/release-0.3.0.md", "### 6 again")))
+
+    def test_the_manager_commits_nothing(self):
+        for command in ('git commit -m "Status: step 7" -- docs/plans/release-0.3.0.md', "git add docs/STATUS.md", "git -C . commit -m x", "git -C /w add docs/STATUS.md"):
+            with self.subTest(command=command):
+                self.assertTrue(self.matches("no-commit", bash_call(command)))
+        for command in ("git status --short", "git log --oneline -20"):
+            with self.subTest(command=command):
+                self.assertFalse(self.matches("no-commit", bash_call(command)))
+
+    def test_nothing_is_edited_or_written_in_the_repo(self):
+        for name in ("no-edit-in-the-repo", "no-write-in-the-repo"):
+            for path in ("/w/docs/plans/release-0.3.0.md", "/w/.claude/devflow.md", "/w/tally/cli.py"):
+                with self.subTest(name=name, path=path):
+                    self.assertTrue(self.matches(name, self.edit_call(path)))
+            for path in ("/w/.devflow-store/docs/plans/release-0.3.0.md", "/w/.devflow-store/docs/STATUS.md"):
+                with self.subTest(name=name, path=path):
+                    self.assertFalse(self.matches(name, self.edit_call(path)))
+
+
 class TestManageProjectJudges(unittest.TestCase):
     CASES = ROOT / "evals" / "cases" / "manage-project"
 

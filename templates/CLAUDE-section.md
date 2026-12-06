@@ -4,7 +4,7 @@ This project uses the devflow plugin. Its profile is `.claude/devflow.md` (archi
 
 - New capability or improvement: `/devflow:add-feature`. Bug or red CI: `/devflow:fix-bug`. Shipping: `/devflow-release:release` with the `devflow-release` plugin, else by hand as **Release** in the profile says. Status, issues, plans and decisions: `/devflow:manage-project`. Continue the plan: `/devflow:next-step`.
 - What must keep working, on every surface, with the test guarding each: `docs/BEHAVIOUR.md`, or the area files under `docs/behaviour/` its **Areas** table names. Read an area's rows before changing it; a fix updates its entry and test, a new behaviour adds one.
-- Project status: `docs/STATUS.md`, kept by the project manager. Plans: `docs/plans/`, one fresh coding session per step; claim the step first.
+- Project status: `docs/STATUS.md`, kept by the project manager. Plans: `docs/plans/`, one fresh coding session per step; claim the step first. After a session-start `Store:` line, these, the profile and the behaviour map are in that store, at the same paths.
 - The version changes only in a `Release candidate X.Y.Z-rcN` or `Release X.Y.Z` commit.
 - Where another rule in this file meets one of devflow's, **Architecture rules** in `.claude/devflow.md` says which applies.
 - **The escape rule.** Every bug found after a release gets one line in `docs/BEHAVIOUR.md` § Escapes, and its fix adds the check that would have caught it.

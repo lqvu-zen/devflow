@@ -383,6 +383,19 @@ class TestMovedNames(unittest.TestCase):
         self.assertIn("without it the maintainer releases by hand as **Release** says", read("skills/manage-project/SKILL.md"))
 
 
+class TestContinuePrompt(unittest.TestCase):
+    def sentence(self, name):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        start = text.index("Read the status file (")
+        return text[start:text.index(" to find the current plan,", start)]
+
+    def test_the_status_and_prompt_templates_carry_the_same_store_aware_continue_prompt(self):
+        status = self.sentence("templates/STATUS.md")
+        self.assertEqual(status, self.sentence("templates/PROMPTS.md"))
+        self.assertIn("Store:", status)
+        self.assertIn("docs/STATUS.md", status)
+
+
 class TestUserConfig(unittest.TestCase):
     def _options(self) -> dict:
         return _load_json(ROOT / ".claude-plugin" / "plugin.json").get("userConfig")

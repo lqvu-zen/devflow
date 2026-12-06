@@ -39,7 +39,7 @@ Each entry is one line the user would recognise, **every surface** it appears on
 | Workflow skills: the pipeline | `docs/behaviour/workflow-pipeline.md` | WF-01 to WF-08, WF-11, WF-20, WF-26, WF-37, WF-40 to WF-45, WF-47, WF-52 to WF-54 |
 | Workflow skills: models, the board and parts | `docs/behaviour/workflow-models.md` | WF-15 to WF-19, WF-23 |
 | Workflow skills: running the plan | `docs/behaviour/workflow-plan-runs.md` | WF-22, WF-27, WF-29, WF-32, WF-39 |
-| Workflow skills: the project manager | `docs/behaviour/workflow-manage-project.md` | WF-09, WF-21, WF-24 to WF-25, WF-46, WF-51 |
+| Workflow skills: the project manager | `docs/behaviour/workflow-manage-project.md` | WF-09, WF-21, WF-24 to WF-25, WF-46, WF-51, WF-55 |
 | Workflow skills: skill files and plugins | `docs/behaviour/workflow-skill-files.md` | WF-10, WF-12 to WF-14, WF-28, WF-30 to WF-31, WF-33 to WF-36, WF-38, WF-48 to WF-50 |
 | Setup and templates | `docs/behaviour/setup-and-templates.md` | TP-01 to TP-13 |
 | UI review | `docs/behaviour/ui-review.md` | UI-01 to UI-08 |
@@ -96,5 +96,6 @@ A process rule broken by a session (not a bug in the product) gets one line here
 - **WF-51** a real run: `eval::brainstorm/voices-disagree-nothing-written` and `eval::trigger/brainstorm-*` have not had their first paid run.
 - **WF-52, TP-11** a real run: `eval::add-feature/project-skill-reaches-the-designer` and `eval::setup/offers-three-choices-for-project-skills` have not had their first paid run; whether `Skill` works inside a subagent is settled by the first.
 - **WF-54** a real linked run: the case has not had its first paid run; `fix-bug`'s escape in the store and `release` B7 have no case.
+- **WF-55** a real linked run: the case has not had its first paid run; the planner's and next-step's store paths have no case.
 - **TP-12** a real run: `eval::setup/proposes-switching-off-what-it-wont-use` has not had its first paid run; the yes path (settings written only where answered) and that `skillOverrides` `off` in project or local settings takes a project or user skill off the list need a human run.
 - **EV-07** a real paid micro-test run: needs a human; its cost is not yet measured.

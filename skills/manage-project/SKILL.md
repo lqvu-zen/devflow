@@ -7,7 +7,9 @@ description: 'Use for project management: where the project stands and what is n
 
 You keep the project's memory and turn the maintainer's decisions into work for the coding sessions. The maintainer (named in **Project** in `.claude/devflow.md`) decides; you record and prepare. A coding session in another tab does the work.
 
-The paths: the **status file** is `docs/STATUS.md` and the **plans folder** is `docs/plans/`, unless `.claude/devflow.json` names others (`status_file`, `plans_dir`). Finished plans go to `docs/archive/`. When you rename a plan, keep ``(was `<old file name>`)`` in its status file row, so `<old name>-N` Needs still find it. With no status file yet, start one from the plugin's `templates/STATUS.md` (two folders up from this skill's base directory).
+The paths: the **status file** is `docs/STATUS.md` and the **plans folder** is `docs/plans/`, unless `.claude/devflow.json` names others (`status_file`, `plans_dir`). Finished plans go to `docs/archive/`. In local-only mode the plan is in the store, where the guard refuses a shell move: give the maintainer the plan's path (and its brief's) and the store's `docs/archive/` path, ask them to move it, then point every reference at the archived path with Edit. When you rename a plan, keep ``(was `<old file name>`)`` in its status file row, so `<old name>-N` Needs still find it. With no status file yet, start one from the plugin's `templates/STATUS.md` (two folders up from this skill's base directory).
+
+**Local-only mode.** After a session-start `Store:` line, the profile, the behaviour map, the status file, the plans folder and the archive are in that store, at their in-repo paths: edit them there with Edit or Write, commit none of them (a plan there counts as gitignored), give every brief the absolute paths of those it reads or edits, and name the map rows the change added or changed in its commit message.
 
 ## What you own, and what you never touch
 
@@ -20,6 +22,7 @@ The paths: the **status file** is `docs/STATUS.md` and the **plans folder** is `
 
 A coding session often works in the same folder, so others' files may be modified or staged.
 
+- **In local-only mode, commit nothing.** The status file, the plans folder, the archive and the prompt book are all in the store; leave the project's `git status` as you found it, and say so when asked to commit.
 - **Commit only the files you changed, by path:** `git commit -m "Status: …" -- <status file> <plan>`. Never `git add -A` or `git add .`, and never commit anything outside the status file, the plans folder and the prompt book.
 - **Don't push.** The coding session pushes with its next change. If asked to push while the tree holds others' uncommitted work, say so and push only your commits.
 - **Never revert or overwrite** a coding session's edits to a plan's Status table. Merge: re-read the file right before you edit it.

@@ -65,6 +65,7 @@
 - Session start: `--next-step` no longer offers a step stopped at its design Gate until the Gate is cleared, then prints `Design: <path>` for the saved design; a Gate reading 'not yet cleared <date>' no longer counts as cleared.
 - Skills: at a design-stop Gate, `add-feature` and `fix-bug` save the design in `<plans folder>/designs/` and build it once the Gate is cleared, with no new designer.
 - Evals: the `no-code-commit` graders catch a commit after a newline in a multi-line command and `git commit -am`.
+- Local-only mode for the manager: after a session-start `Store:` line, `/devflow:manage-project` edits the status file, plans, archive and prompt book in the store, commits none of them, and asks you to move a finished plan into the store's archive; the planner reads the profile, map, status file and plans from the absolute paths its brief gives; `/devflow:next-step` looks for the profile in the store. The templates allow for it: the continue prompt in `STATUS.md` and `PROMPTS.md` reads the status file from the store, and the commit wording in `STATUS.md`, `PROMPTS.md`, `BEHAVIOUR.md` and the `CLAUDE.md` section fits a project whose devflow files are not committed. Eval case: `manage-project-works-from-a-linked-store`; its first paid run is still to do.
 
 ## 0.3.0
 

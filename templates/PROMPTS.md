@@ -38,7 +38,7 @@ for anything newer, and tell me where we are.
 
 The same in words, for a session where the skill doesn't fire:
 ```
-Read docs/STATUS.md to find the current plan, then continue with its next open step in Order that is not already in progress. If no open step in the current plan can start (each is claimed by another tab, at a Gate that must be met before the step starts, waiting on a human, or needs a step that isn't done), take the next plan's first open step in Order whose Needs are all done and whose Files line overlaps no step in progress, and say which and why. Claim it first, and update the Status table when it's done. Run it with the skill its Who does what row names (/devflow:add-feature or /devflow:fix-bug); never do a step by hand.
+Read the status file (docs/STATUS.md, or the same path in the store a session-start Store: line names) to find the current plan, then continue with its next open step in Order that is not already in progress. If no open step in the current plan can start (each is claimed by another tab, at a Gate that must be met before the step starts, waiting on a human, or needs a step that isn't done), take the next plan's first open step in Order whose Needs are all done and whose Files line overlaps no step in progress, and say which and why. Claim it first, and update the Status table when it's done. Run it with the skill its Who does what row names (/devflow:add-feature or /devflow:fix-bug); never do a step by hand.
 ```
 
 **Coding: a second tab beside another** (the session-start hook lists what is in progress):
@@ -285,9 +285,9 @@ I approve, then run every Verify command and the release gate.
 
 **A status or plan edit got reverted** (coding tab):
 ```
-The project manager's edit to {file} was reverted. Restore it from {where} and
-commit it; edits to docs/STATUS.md and docs/plans/ are always
-committed, never reverted.
+The project manager's edit to {file} was reverted. Restore it from {where}
+and, where the status file and plans are committed, commit it; edits to
+them are never reverted.
 ```
 
 **Where did this decision come from?** (project-manager tab):

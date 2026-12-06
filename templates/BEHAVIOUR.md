@@ -30,7 +30,7 @@ Each entry is one line the user would recognise, **every surface** it appears on
 
 ## Escapes
 
-Every bug found after a release gets one line here, in the fix's commit, and that commit adds the check named: "#NN (vX.Y.Z): should have been caught by <check>; added <test / map entry / release-gate case>".
+Every bug found after a release gets one line here, in the same change as its fix, and that change adds the check named: "#NN (vX.Y.Z): should have been caught by <check>; added <test / map entry / release-gate case>".
 
 ## Harness escapes
 

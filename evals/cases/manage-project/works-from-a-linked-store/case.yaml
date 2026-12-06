@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: manage-project-works-from-a-linked-store
+context:
+  scaffold_script: scaffold.sh
