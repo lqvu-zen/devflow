@@ -76,6 +76,7 @@ class Rules(NamedTuple):
     store_config: str = ""
     main_branch: str = "main"
     deadline: float = 0.0
+    checked: dict[tuple[str, tuple[tuple[str, str], ...], bool], Verdict] | None = None
 
 
 class Location:
@@ -173,6 +174,13 @@ COMMIT_MOVERS = frozenset({
     "switch", "branch", "tag", "update-ref", "filter-branch", "filter-repo", "replace",
 })
 PUSH_PREFIXES = frozenset({"time", "command", "exec", "!", "{", "then", "do", "else"})
+UNWRAP_PREFIXES = frozenset({"(", "{", "}", "!", "if", "then", "else", "elif", "do", "while",
+                             "until", "time", "command", "exec", "builtin"})
+UNWRAP_DEPTH = 3
+UNWRAP_LIMIT = 10000
+UNWRAP_TURNS = 8
+UNWRAP_WORDS = 200
+STRICTNESS = {"allow": 0, "ask": 1, "deny": 2}
 PUSH_CONFIG_KEYS = ("push.", "remote.", "branch.", "url.")
 PUSH_HIDDEN = ("it sits in a subshell, a group, a substitution or after another command, so its "
                "words cannot be read")
@@ -1666,7 +1674,12 @@ def push_verdict(words: list[str], rules: Rules, location: Location,
     remote, specs, bare = scoped
     if not specs:
         return ALLOW
-    checked = run_push_checks(rules, remote, specs, bare)
+    key = (remote, tuple(specs), bare)
+    checked = rules.checked.get(key) if rules.checked is not None else None
+    if checked is None:
+        checked = run_push_checks(rules, remote, specs, bare)
+        if rules.checked is not None:
+            rules.checked[key] = checked
     if moved and checked.kind == "allow":
         return _moved_before(moved)
     return checked
@@ -1825,16 +1838,138 @@ def _segment_verdict(segment: Segment, rules: Rules, assigned: dict[str, str],
     return ALLOW, tainted_out
 
 
-def command_verdict(command: str, shell: str, rules: Rules,
-                    managed_dirty: Callable[[], list[str]],
-                    preset: Mapping[str, str] | None = None,
-                    moved: list[str] | None = None) -> Verdict:
+def _substitutions(text: str, shell: str) -> list[str]:
+    if shell not in ("bash", "powershell"):
+        return []
+    bodies: list[str] = []
+    esc = _escape_char(shell)
+    openers = ("$(", "<(", ">(") if shell == "bash" else ("$(", "@(")
+    quote = ""
+    inner = ""
+    kind = ""
+    depth = 0
+    start = 0
+    i, n = 0, len(text)
+    while i < n:
+        c = text[i]
+        current = inner if kind else quote
+        if current == "'":
+            if c == "'":
+                if kind:
+                    inner = ""
+                else:
+                    quote = ""
+            i += 1
+            continue
+        if c == esc and i + 1 < n and kind != "`":
+            i += 2
+            continue
+        if kind == "`" and c == "\\" and i + 1 < n:
+            i += 2
+            continue
+        if current == "\"" and c == "\"":
+            if kind:
+                inner = ""
+            else:
+                quote = ""
+            i += 1
+            continue
+        if kind == "`":
+            if c == "`":
+                bodies.append(text[start:i])
+                kind = ""
+            i += 1
+            continue
+        if kind:
+            if not current:
+                if c in "\"'":
+                    inner = c
+                elif c == kind:
+                    depth += 1
+                elif c == ("}" if kind == "{" else ")"):
+                    depth -= 1
+                    if depth == 0:
+                        bodies.append(text[start:i])
+                        kind = ""
+            i += 1
+            continue
+        if text.startswith(openers, i):
+            kind, depth, inner, start = "(", 1, "", i + 2
+            i += 2
+            continue
+        if shell == "bash" and c == "`":
+            kind, inner, start = "`", "", i + 1
+            i += 1
+            continue
+        if shell == "powershell" and c == "{" and not quote and not (i and text[i - 1] == "$"):
+            kind, depth, inner, start = "{", 1, "", i + 1
+            i += 1
+            continue
+        if not quote and c in "\"'":
+            quote = c
+        i += 1
+    if kind:
+        bodies.append(text[start:])
+    return bodies
+
+
+def _unwrap(words: list[str]) -> list[str] | None:
+    turns = 0
+    while True:
+        turns += 1
+        if turns > UNWRAP_TURNS:
+            return None
+        before = words
+        if words and words[0].startswith("(") and words[0] != "(":
+            words = [words[0].lstrip("("), *words[1:]]
+        index = 0
+        while index < len(words) and words[index] in UNWRAP_PREFIXES:
+            index += 1
+        rest = words[index:] if index else words
+        if len(rest) > UNWRAP_WORDS:
+            if _strip_wrappers(rest[:2]) != rest[:2]:
+                return None
+            words = rest
+        else:
+            words = _strip_wrappers(rest)
+        if words == before:
+            break
+    if words and words[-1].endswith((")", "`")):
+        last = words[-1].rstrip(")`")
+        words = words[:-1] + ([last] if last else [])
+    return words
+
+
+def _second_look(plain: list[Segment], depth: int = 0,
+                 budget: list[int] | None = None) -> list[Segment] | None:
+    budget = [UNWRAP_LIMIT] if budget is None else budget
+    found: list[Segment] = []
+    for segment in plain:
+        for body in _substitutions(segment.text, segment.shell):
+            if depth >= UNWRAP_DEPTH or budget[0] <= 0:
+                return None
+            parts = segments(body, segment.shell)
+            budget[0] -= len(parts)
+            if budget[0] < 0:
+                return None
+            inner = _second_look(parts, depth + 1, budget)
+            if inner is None:
+                return None
+            found.extend(s if s.body else s._replace(body=segment.body) for s in inner)
+        unwrapped = _unwrap(segment.words)
+        if unwrapped is None:
+            return None
+        found.append(segment._replace(words=unwrapped))
+    return found
+
+
+def _judge(segs: list[Segment], rules: Rules, managed_dirty: Callable[[], list[str]],
+           preset: Mapping[str, str] | None, moved: list[str]) -> Verdict:
     assigned: dict[str, str] = {name.upper(): value for name, value in (preset or {}).items()}
     location = Location(rules.places.project)
     tainted = ""
     asked: Verdict | None = None
-    moved = [] if moved is None else moved
-    for segment in segments(command, shell):
+    for segment in segs:
         verdict, tainted_out = _segment_verdict(segment, rules, assigned, managed_dirty,
                                                 tainted if segment.piped else "", location, moved)
         if verdict.kind == "deny":
@@ -1843,6 +1978,32 @@ def command_verdict(command: str, shell: str, rules: Rules,
             asked = verdict
         tainted = tainted_out
     return asked or ALLOW
+
+
+def _stricter(first: Verdict, second: Verdict) -> Verdict:
+    return second if STRICTNESS[second.kind] > STRICTNESS[first.kind] else first
+
+
+def command_verdict(command: str, shell: str, rules: Rules,
+                    managed_dirty: Callable[[], list[str]],
+                    preset: Mapping[str, str] | None = None,
+                    moved: list[str] | None = None) -> Verdict:
+    moved = [] if moved is None else moved
+    seen = list(moved)
+    plain = segments(command, shell)
+    first = _judge(plain, rules, managed_dirty, preset, moved)
+    if first.kind == "deny":
+        return first
+    inner = _second_look(plain)
+    if inner == plain:
+        return first
+    if inner is None or len(inner) > UNWRAP_LIMIT:
+        return _stricter(first, Verdict("ask", "guard.py asks: this command nests or groups more "
+                                               "than the guard reads inside -- not checked"))
+    again = list(seen)
+    second = _judge(inner, rules, managed_dirty, preset, again)
+    moved.extend(mover for mover in again[len(seen):] if mover not in moved)
+    return _stricter(first, second)
 
 
 def file_verdict(path: str, rules: Rules, reading: bool = False) -> Verdict:
@@ -1934,7 +2095,7 @@ def decide(tool_name: str, tool_input: Mapping, env: Mapping[str, str],
            managed_dirty: Callable[[], list[str]], config: Mapping[str, Any],
            store: str | Path | None = None) -> Verdict:
     rules = rules_from(config, env, store)._replace(
-        deadline=time.monotonic() + PUSH_CHECK_SECONDS)
+        deadline=time.monotonic() + PUSH_CHECK_SECONDS, checked={})
     if tool_name in ("Bash", "PowerShell"):
         command = tool_input.get("command") or ""
         shell = "bash" if tool_name == "Bash" else "powershell"

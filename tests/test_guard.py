@@ -382,6 +382,126 @@ class TestGuardAsks(unittest.TestCase):
         self.assertEqual(verdict("git push -u origin main").kind, "allow")
 
 
+class TestGuardSeesInsideGroups(unittest.TestCase):
+    def assertKind(self, kind: str, command: str, tool: str = "Bash", managed=dirty) -> None:
+        result = verdict(command, tool, managed)
+        self.assertEqual(result.kind, kind, f"{tool}: {command!r} was {result}")
+
+    def test_a_forced_push_or_a_release_write_inside_another_command_asks(self):
+        for tool, command in (
+                ("Bash", "(git push --force)"),
+                ("Bash", "time git push --force"),
+                ("Bash", "{ git push --force; }"),
+                ("Bash", "if x; then git push --force; fi"),
+                ("Bash", "if x; then :; else git push --force; fi"),
+                ("Bash", "for i in 1; do git push -f origin main; done"),
+                ("Bash", "while true; do git push --force; done"),
+                ("Bash", "! git push --mirror"),
+                ("Bash", "command git push --force"),
+                ("Bash", "exec git push origin +main"),
+                ("Bash", "(gh release create v1)"),
+                ("Bash", "echo $(gh release create v1)"),
+                ("Bash", 'echo "$(gh release delete v1)"'),
+                ("Bash", "echo `gh release upload v1 x`"),
+                ("PowerShell", "(git push --force)"),
+                ("PowerShell", 'Write-Output "$(gh release create v1)"'),
+                ("PowerShell", "& { git push --force }"),
+                ("PowerShell", "if ($true) { git push --force }")):
+            with self.subTest(tool=tool, command=command):
+                self.assertKind("ask", command, tool, clean)
+
+    def test_reverting_managed_files_inside_another_command_is_refused(self):
+        for tool, command in (
+                ("Bash", "(git checkout -- docs/STATUS.md)"),
+                ("Bash", "time git checkout -- docs/STATUS.md"),
+                ("Bash", "(git reset --hard)"),
+                ("Bash", "{ git reset --hard; }"),
+                ("Bash", "x=$(git reset --hard)"),
+                ("Bash", 'x="$(git stash)"'),
+                ("Bash", "if true; then git clean -fd; fi"),
+                ("Bash", "echo $(true; git reset --hard)"),
+                ("Bash", "echo `true; git reset --hard`"),
+                ("PowerShell", "(git reset --hard)"),
+                ("PowerShell", "& { git reset --hard }")):
+            with self.subTest(tool=tool, command=command):
+                self.assertKind("deny", command, tool)
+
+    def test_maintainer_only_scripts_and_the_app_inside_a_group_are_refused(self):
+        for command in ("(uv run python tools/sign_release.py sign)",
+                        "time uv run python tools/sign_release.py new",
+                        "(uv run ryos)", "time uv run ryos", "{ ryos; }", "echo $(true; ryos)"):
+            with self.subTest(command=command):
+                self.assertKind("deny", command, managed=clean)
+
+    def test_a_cd_inside_a_group_reaches_the_commands_after_it(self):
+        for command in ('{ cd "$APPDATA"; rm -rf RYOS; }',
+                        'if true; then cd "$APPDATA"; fi; rm -rf RYOS',
+                        '(cd "$APPDATA" && rm -rf RYOS)',
+                        "echo $(cd $APPDATA && rm -rf RYOS)",
+                        'cd "$APPDATA"; (cd /tmp); rm -rf RYOS'):
+            with self.subTest(command=command):
+                self.assertKind("deny", command, managed=clean)
+                self.assertEqual(linked(command).kind, "deny")
+        self.assertEqual(linked("{ cd ~/.devflow/projects/ryos; rm -rf docs; }").kind, "deny")
+
+    def test_quoted_mentions_and_ordinary_grouped_commands_are_allowed(self):
+        for tool, command in (
+                ("Bash", 'git commit -m "(git reset --hard)"'),
+                ("Bash", 'git commit -m "then git push --force"'),
+                ("Bash", "echo '(git push --force)'"),
+                ("Bash", "echo '$(gh release create v1)'"),
+                ("Bash", 'echo "\\$(gh release create v1)"'),
+                ("Bash", "git commit -m \"$(cat <<'EOF'\nUndo: (git reset --hard); "
+                         "git push --force; $(gh release create v1)\nEOF\n)\""),
+                ("Bash", "(git push -u origin main)"),
+                ("Bash", "time git status"),
+                ("Bash", "(uv run ryos --version)"),
+                ("Bash", "command -v git"),
+                ("Bash", "echo $(date) && (cd docs && ls) && git status"),
+                ("Bash", 'files=("$APPDATA/RYOS/a.log" b.log); echo ok'),
+                ("Bash", "if [ -f x ]; then echo y; fi"),
+                ("PowerShell", "git commit -m '(git push --force)'"),
+                ("PowerShell", 'Write-Output "{ git reset --hard }"'),
+                ("PowerShell", "Get-ChildItem | Where-Object { $_.Name -like '*.md' }")):
+            with self.subTest(tool=tool, command=command):
+                self.assertKind("allow", command, tool)
+
+    def test_what_is_refused_today_stays_refused(self):
+        for tool, command in (
+                ("Bash", "(echo x) > $APPDATA/RYOS/x"),
+                ("Bash", "(cat $APPDATA/RYOS/x) | xargs rm"),
+                ("Bash", 'cd "$APPDATA"; (cd /tmp); rm -rf RYOS'),
+                ("PowerShell", "(Get-Item $env:APPDATA/RYOS).Delete()")):
+            with self.subTest(tool=tool, command=command):
+                self.assertKind("deny", command, tool, clean)
+
+    def test_nesting_or_size_past_the_bound_asks_quickly(self):
+        self.assertKind("deny", "echo $(echo $(echo $(git reset --hard)))")
+        for command in ("echo " + "$(echo " * 1500 + "x" + ")" * 1500,
+                        "echo " + "`a; $(b; " * 10000,
+                        "(true); " * 12000,
+                        "echo $(echo $(echo $(echo $(true))))",
+                        "if env -i " * 50000 + "true",
+                        "time timeout 5 " * 50000 + "true",
+                        "if nohup " * 50000 + "true",
+                        "{ time nohup " * 50000 + "true",
+                        "time " + "nohup " * 50000 + "true",
+                        "time env -u X " * 9 + "true"):
+            with self.subTest(command=command[:20]):
+                started = time.monotonic()
+                result = verdict(command)
+                self.assertLess(time.monotonic() - started, 5)
+                self.assertEqual(result.kind, "ask", result)
+                self.assertIn("not checked", result.reason)
+        self.assertKind("deny", "git reset --hard; echo " + "$(echo " * 1500)
+        self.assertKind("deny", "if time env X=1 git reset --hard; then :; fi")
+        self.assertKind("deny", "if time env -i nohup git reset --hard; then :; fi")
+        self.assertKind("deny", "{ time nohup timeout 5 env -i git reset --hard; }")
+        self.assertKind("allow", "echo a; " * 20000)
+        message = "\n".join(f"Line {n}: (git reset --hard); `gh release create`" for n in range(400))
+        self.assertKind("allow", f"git commit -m \"$(cat <<'EOF'\n{message}\nEOF\n)\"")
+
+
 SKILL_COMMANDS = [
     "cd D:/Projects/RYOS && uv run --no-project --with pytest pytest -q",
     "cd D:/Projects/RYOS && uvx ruff check . && uvx mypy --platform linux",
@@ -883,6 +1003,13 @@ class TestReleaseStamp(unittest.TestCase):
         config = {"guard": {"release_stamp": {"path": "dist/s", "binds": "dist/SHA256SUMS.txt"}}}
         self.assertDenied("gh release create v1", "Release section", config=config)
 
+    def test_publishing_inside_another_command_is_refused_without_a_stamp(self):
+        for command in ("(gh release create v1)", "time gh release create v1",
+                        "echo $(gh release create v1)", 'echo "$(gh release upload v1 x)"',
+                        "{ gh release upload v1 x; }"):
+            with self.subTest(command=command):
+                self.assertDenied(command, "no stamp at dist/release_check.passed")
+
     def test_denied_for_another_head(self):
         self.stamp()
         (self.repo / "more.txt").write_text("x", encoding="utf-8")
@@ -1333,17 +1460,20 @@ class TestPushChecks(unittest.TestCase):
             ("Bash", "command git push"),
             ("Bash", "! git push"),
             ("Bash", "exec git push"),
-        ]
-        hidden = [
             ("Bash", "(git push)"),
             ("Bash", "true; (git push)"),
             ("Bash", "x=$(git push)"),
             ("Bash", "echo $(git push)"),
-            ("Bash", "sudo git push"),
             ("Bash", "git commit -m y && (git push)"),
+            ("Bash", 'echo "$(git push)"'),
+            ("Bash", "echo `git push`"),
+            ("Bash", "cat <(git push)"),
             ("PowerShell", "(git push)"),
             ("PowerShell", "& { git push }"),
             ("PowerShell", "if ($true) { git push }"),
+        ]
+        hidden = [
+            ("Bash", "sudo git push"),
         ]
         for tool, command in checked:
             with self.subTest(tool=tool, command=command):
@@ -1360,6 +1490,23 @@ class TestPushChecks(unittest.TestCase):
             with self.subTest(tool=tool, command=command, mode="in-repo"):
                 result = guard.decide(tool, {"command": command}, self.env, clean, PUSH_CONFIG)
                 self.assertEqual(result, guard.ALLOW)
+
+    def test_a_commit_inside_a_substitution_makes_a_later_push_ask(self):
+        with unittest.mock.patch.object(guard, "run_push_checks", return_value=guard.ALLOW):
+            result = self.push('echo "$(git commit -m y)" && git push')
+            self.assertAsksNotChecked(result, "`git commit` earlier in this command")
+            batch = guard.decide("mcp__plugin_context-mode_context-mode__ctx_batch",
+                                 {"commands": ['echo "$(git commit -m y)"', "git push"]},
+                                 self.env, clean, PUSH_CONFIG, store=self.store)
+            self.assertAsksNotChecked(batch, "`git commit` earlier in this command")
+
+    def test_the_push_checks_run_once_for_a_push_read_twice(self):
+        commit(self.repo, "Release 2.4.0", {"app/__init__.py": version_file("2.4.0")})
+        for command in ("time git push", "{ git push; }", "git push && git push"):
+            with self.subTest(command=command), unittest.mock.patch.object(
+                    guard, "run_push_checks", wraps=guard.run_push_checks) as checks:
+                self.assertEqual(self.push(command), guard.ALLOW)
+                self.assertEqual(checks.call_count, 1)
 
     def test_a_push_is_checked_against_its_destination_on_its_remote(self):
         git(self.repo, "checkout", "-q", "-b", "topic")
