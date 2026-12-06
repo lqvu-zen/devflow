@@ -818,10 +818,145 @@ def _choice(plan: str | None, plan_md: str | None, next_path: str | None, next_m
     return choose_step(current, nxt, layout, archived, local)
 
 
+RESUMED_SOURCES = ("compact", "resume")
+OWN_STEP_LIMIT = 2000
+
+
+def resumed_transcript(hook: Mapping[str, Any]) -> str | None:
+    if hook.get("source") not in RESUMED_SOURCES:
+        return None
+    path = hook.get("transcript_path")
+    return path if isinstance(path, str) and path else None
+
+
+def _strings(value: Any, old: bool, found: list[tuple[str, bool]]) -> None:
+    if isinstance(value, str):
+        found.append((value, old))
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            _strings(item, old or key == "old_string", found)
+    elif isinstance(value, list):
+        for item in value:
+            _strings(item, old, found)
+
+
+def _tool_inputs(record: Any) -> list[Any]:
+    if not isinstance(record, dict) or record.get("type") != "assistant":
+        return []
+    message = record.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    if not isinstance(content, list):
+        return []
+    return [part.get("input") for part in content
+            if isinstance(part, dict) and part.get("type") == "tool_use"]
+
+
+def own_claims(transcript: str | None, states: Mapping[int, tuple[str, str]],
+               claimed: Sequence[int]) -> list[int]:
+    if not transcript or not claimed:
+        return []
+    rows = {n: re.compile(r"\|\s*" + str(n) + r"\s[^|\n]*\|\s*" + re.escape(states[n][1].strip()) + r"\s*\|")
+            for n in claimed if n in states}
+    needles = set()
+    for n in rows:
+        state = states[n][1].strip()
+        needles.add(state)
+        needles.add(json.dumps(state, ensure_ascii=False)[1:-1])
+    mine: set[int] = set()
+    try:
+        with open(transcript, "r", encoding="utf-8", errors="replace") as handle:
+            for raw in handle:
+                if not any(needle in raw for needle in needles):
+                    continue
+                try:
+                    mine.update(_record_claims(json.loads(raw), rows))
+                except (ValueError, RecursionError):
+                    continue
+    except (OSError, ValueError):
+        return []
+    return [n for n in claimed if n in mine]
+
+
+def _record_claims(record: Any, rows: Mapping[int, re.Pattern]) -> set[int]:
+    mine: set[int] = set()
+    for value in _tool_inputs(record):
+        found: list[tuple[str, bool]] = []
+        _strings(value, False, found)
+        old = {line.strip() for text, is_old in found if is_old for line in text.split("\n")}
+        for text, is_old in found:
+            if is_old:
+                continue
+            for line in text.split("\n"):
+                if line.strip() in old:
+                    continue
+                mine.update(n for n, row in rows.items() if row.search(line))
+    return mine
+
+
+_DONE_WHEN = re.compile(r"^\*\*Done when:?\*\*:?\s*(.*)$")
+
+
+def done_when(section: str) -> str | None:
+    lines = section.splitlines()
+    for index, line in enumerate(lines):
+        match = _DONE_WHEN.match(line.strip())
+        if not match:
+            continue
+        parts = [match.group(1).strip()] if match.group(1).strip() else []
+        for following in lines[index + 1:]:
+            text = following.strip()
+            if not text or text.startswith("**"):
+                break
+            parts.append(text)
+        return "\n".join(parts) or None
+    return None
+
+
+def own_step_lines(plan: str, plan_md: str, numbers: Sequence[int],
+                   states: Mapping[int, tuple[str, str]]) -> list[str]:
+    sections = step_sections(plan_md)
+    heads: list[str] = []
+    bodies: list[str] = []
+    for n in numbers:
+        heads.append(f"This tab's step (claimed earlier in this session, not another tab's; carry on with it): "
+                     f"{n} {states[n][0]}")
+        text = done_when(sections.get(n, ""))
+        if text is None:
+            bodies.append(f"  Done when: not found; read the step with session_start.py {STEP_FLAG} {plan} {n}.")
+        else:
+            first, *rest = text.split("\n")
+            bodies.append("\n".join([f"  Done when: {first}"] + [f"  {line}" for line in rest]))
+    whole = "\n".join(f"{head}\n{body}" for head, body in zip(heads, bodies))
+    if len(whole) <= OWN_STEP_LIMIT:
+        return whole.split("\n")
+    room = OWN_STEP_LIMIT - sum(len(head) + 1 for head in heads) - (len(heads) - 1)
+    blocks: list[str] = []
+    for n, head, body, share in zip(numbers, heads, bodies, _shares([len(body) for body in bodies], room)):
+        if len(body) > share:
+            pointer = f"… (cut; the whole step: session_start.py {STEP_FLAG} {plan} {n})"
+            if share > len(pointer):
+                body = body[:share - len(pointer) - 1].rstrip() + " " + pointer
+            else:
+                body = pointer if share == len(pointer) else ""
+        blocks.append(f"{head}\n{body}" if body else head)
+    return "\n".join(blocks).split("\n")
+
+
+def _shares(sizes: Sequence[int], room: int) -> list[int]:
+    shares = list(sizes)
+    left = max(room, 0)
+    count = len(sizes)
+    for index in sorted(range(len(sizes)), key=lambda i: sizes[i]):
+        shares[index] = min(sizes[index], left // count)
+        left -= shares[index]
+        count -= 1
+    return shares
+
+
 def plan_lines(plan: str | None, plan_md: str | None,
                layout: Layout = DEFAULT_LAYOUT, next_path: str | None = None,
                next_md: str | None = None, archived: Sequence[PlanView] = (),
-               local: frozenset[str] = frozenset()) -> list[str]:
+               local: frozenset[str] = frozenset(), own: Sequence[int] = ()) -> list[str]:
     if not plan:
         return [f"Plan: none found in {layout.status_file}."]
     lines = [f"Plan: {plan}"]
@@ -855,9 +990,12 @@ def plan_lines(plan: str | None, plan_md: str | None,
         return lines + [f"Every step of {plan} is done."]
     else:
         lines.append("Next open step in Order: none; every open step is in progress.")
-    if claimed:
+    if own:
+        lines += own_step_lines(plan, plan_md, own, states)
+    others = [n for n in claimed if n not in own]
+    if others:
         lines.append("In progress (claimed by another tab, don't take): "
-                     + "; ".join(f"{n} {states[n][0]}" for n in claimed))
+                     + "; ".join(f"{n} {states[n][0]}" for n in others))
     return lines
 
 
@@ -1103,7 +1241,7 @@ def _lane_main(project: Path, status_md: str | None, layout: Layout) -> Path | N
 
 def report(run: Runner, project: Path, layout: Layout = DEFAULT_LAYOUT,
            session_id: str | None = None, store: Path | None = None, base: str | None = None,
-           mode: str = "full") -> str:
+           mode: str = "full", transcript: str | None = None) -> str:
     short = mode == "short"
     files = store or project
     state = upstream_state(run)
@@ -1127,7 +1265,11 @@ def report(run: Runner, project: Path, layout: Layout = DEFAULT_LAYOUT,
     if main is not None:
         lines.append(worktree_lines(main, layout)[0])
     else:
-        lines += plan_lines(plan, plan_md, layout, next_path, next_md, archived, local)
+        own: list[int] = []
+        if transcript and plan_md:
+            states = step_states(plan_md)
+            own = own_claims(transcript, states, started(step_order(plan_md), states))
+        lines += plan_lines(plan, plan_md, layout, next_path, next_md, archived, local, own)
     choice = _choice(plan, plan_md, next_path, next_md, layout, archived, local)
     if choice is not None and choice.fallback:
         models = models_line(layout, next_md, choice.number, session_id, quiet=short)
@@ -1285,10 +1427,13 @@ def main(argv: list[str] | None = None) -> int:
             if mode == "off":
                 lines = off_lines(base, found.store, layout)
             else:
-                session_id = session_model_id(hook_input())
+                hook = hook_input()
+                session_id = session_model_id(hook)
+                transcript = resumed_transcript(hook)
                 deadline = time.monotonic() + DEADLINE_SECONDS
                 lines = [report(runner_until(deadline, str(project)), project, layout,
-                                session_id=session_id, store=found.store, base=base, mode=mode)]
+                                session_id=session_id, store=found.store, base=base, mode=mode,
+                                transcript=transcript)]
             if setting_error:
                 lines.append(setting_error)
             text = "\n".join(lines)

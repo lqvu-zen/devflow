@@ -18,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "p=\"$CLAUDE_PROJECT_DIR\"; g=\"$p/.git\"; if [ -f \"$g\" ]; then IFS= read -r g 2>/dev/null < \"$p/.git\"; case \"$g\" in *[[:cntrl:]]) g=\"${g%?}\" ;; esac; g=\"${g#gitdir: }\"; case \"$g\" in /*|[A-Za-z]:*) ;; *) g=\"$p/$g\" ;; esac; if [ -f \"$g/commondir\" ]; then IFS= read -r m 2>/dev/null < \"$g/commondir\"; case \"$m\" in *[[:cntrl:]]) m=\"${m%?}\" ;; esac; case \"$m\" in /*|[A-Za-z]:*) g=\"$m\" ;; *) g=\"$g/$m\" ;; esac; fi; fi; if [ -f \"$p/.claude/devflow.json\" ] || [ -f \"$g/devflow-store\" ]; then uv run --no-project --quiet python \"${CLAUDE_PLUGIN_ROOT}/hooks/session_start.py\"; fi",
+            "command": "p=\"$CLAUDE_PROJECT_DIR\"; g=\"$p/.git\"; if [ -f \"$g\" ]; then IFS= read -r g 2>/dev/null < \"$p/.git\"; case \"$g\" in *[[:cntrl:]]) g=\"${g%?}\" ;; esac; g=\"${g#gitdir: }\"; case \"$g\" in /*|[A-Za-z]:*) ;; *) g=\"$p/$g\" ;; esac; if [ -f \"$g/commondir\" ]; then IFS= read -r m 2>/dev/null < \"$g/commondir\"; case \"$m\" in *[[:cntrl:]]) m=\"${m%?}\" ;; esac; case \"$m\" in /*|[A-Za-z]:*) g=\"$m\" ;; *) g=\"$g/$m\" ;; esac; fi; fi; if [ -f \"$p/.claude/devflow.json\" ] || [ -f \"$g/devflow-store\" ]; then if command -v uv >/dev/null 2>&1; then uv run --no-project --quiet python \"${CLAUDE_PLUGIN_ROOT}/hooks/session_start.py\"; else printf '%s\\n' \"devflow session start: uv not found on PATH -- not checked\"; fi; fi",
             "timeout": 20
           }
         ]

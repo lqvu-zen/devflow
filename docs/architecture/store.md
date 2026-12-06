@@ -18,7 +18,7 @@ A project can keep its devflow files (config, profile, status file, plans) in th
 
 ## Invariants
 
-- **No config, no hook.** Installing the plugin for a whole user account must change nothing in projects that never adopted devflow. Every hook added to `hooks.json` keeps the same gate, and the gate uses builtins only, because it runs before anything is known about the machine (no `uv`, no Python guaranteed).
+- **No config, no hook.** Installing the plugin for a whole user account must change nothing in projects that never adopted devflow. Every hook added to `hooks.json` keeps the same gate, and the gate uses builtins only, because it runs before anything is known about the machine (no `uv`, no Python guaranteed). The `command -v uv` check sits after the gate, so a project with neither file prints nothing whether or not `uv` is installed.
 - **The shell gate and `find` agree.** If the gate starts a hook that `find` then says has no config, the hook silently does nothing; if `find` would find a config the gate missed, the guard never runs. A change to how the pointer is located changes both, with a test in `tests/test_store.py` (`TestHookGateShell` runs the real gate) and the hook-command tests in `tests/test_guard.py` and `tests/test_session_start.py`.
 - **A broken link asks, never allows.** A pointer that cannot be read, is empty, names a relative path or a missing folder, or a store without a config raises [`StoreError`](../../hooks/devflow_store.py). It is a `ValueError`, so the guard's exception handler turns it into an `ask`; session start prints a `Store:` line telling the maintainer to link the clone again.
 - **An in-repo config wins over a pointer.** A clone that adopts devflow in the repo stops reading the store without anyone deleting the pointer.
@@ -27,7 +27,7 @@ A project can keep its devflow files (config, profile, status file, plans) in th
 
 Adding a hook:
 
-1. Copy the gate from an existing command in [hooks.json](../../hooks/hooks.json) unchanged, and call the script with `uv run --no-project --quiet python`.
+1. Copy the gate from an existing command in [hooks.json](../../hooks/hooks.json) unchanged, and call the script with `uv run --no-project --quiet python`, and keep the `command -v uv` fallback: the guard asks "not checked", session start prints a "not checked" line.
 2. In the script, call [`find`](../../hooks/devflow_store.py) first and do nothing on `None`; catch [`StoreError`](../../hooks/devflow_store.py) and say what the maintainer should do.
 3. Extend the gate tests to the new command: `TestHookGate` and `TestHookGateShell` in `tests/test_store.py` name the guard's and session start's commands one by one, so a third is not covered until it is added there.
 
@@ -40,3 +40,4 @@ Adding a hook:
 ## Flagged / unverified
 
 - `tools/model_check.py --board` reads `.claude/devflow.json` from the repo only (`config_path` in `tools/model_check.py`), so in a linked clone the board falls back to the pins; a follow-up step is to make it read the store's config.
+- [hooks.json](../../hooks/hooks.json) sets no `shell` or `powershell` key on its command hooks. The commands are POSIX sh and the tests run them through `sh -c`; whether Claude Code reads either key on a plugin's command hooks is unverified, and a PowerShell variant would be a second gate that must agree with [`find`](../../hooks/devflow_store.py). The risk: if a machine runs the commands with PowerShell, the gate is a parse error, whose exit (neither 0 nor 2) is a non-blocking hook error, so the guard's call goes through unchecked. A human check on a PowerShell-primary Windows setup is still to do.

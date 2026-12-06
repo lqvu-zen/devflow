@@ -2157,5 +2157,308 @@ class TestClaimFacts(unittest.TestCase):
         self.assertEqual(session_start.now_line(utc), "Now: 2026-01-02 03:04 +0000")
 
 
+NO_UV_LINE = "devflow session start: uv not found on PATH -- not checked\n"
+
+
+@unittest.skipUnless(shutil.which("sh"), "needs sh")
+class TestSessionHookWithoutUv(unittest.TestCase):
+    def setUp(self):
+        self.base = Path(tempfile.mkdtemp(prefix="devflow-no-uv-"))
+        self.addCleanup(shutil.rmtree, self.base, ignore_errors=True)
+        self.project = self.base / "p"
+        self.project.mkdir()
+        self.empty = self.base / "empty-path"
+        self.empty.mkdir()
+        hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))
+        self.command = hooks["hooks"]["SessionStart"][0]["hooks"][0]["command"]
+
+    def run_command(self) -> subprocess.CompletedProcess:
+        env = dict(os.environ, PATH=str(self.empty), CLAUDE_PROJECT_DIR=str(self.project),
+                   CLAUDE_PLUGIN_ROOT=str(ROOT))
+        return subprocess.run([shutil.which("sh"), "-c", self.command], input="", capture_output=True,
+                              text=True, encoding="utf-8", env=env, timeout=60)
+
+    def test_a_missing_uv_says_not_checked(self):
+        (self.project / ".claude").mkdir()
+        config = self.project / ".claude" / "devflow.json"
+        config.write_text(json.dumps({"name": "tally"}), encoding="utf-8")
+        result = self.run_command()
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, NO_UV_LINE, ""))
+        config.unlink()
+        link(self.project / ".git", self.base / "store")
+        result = self.run_command()
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, NO_UV_LINE, ""))
+
+    def test_a_project_with_neither_prints_nothing_without_uv(self):
+        result = self.run_command()
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+
+
+OWN_PLAN_PATH = "docs/plans/release-9.9.0.md"
+BETA_CLAIM = "in progress (2026-12-06 10:42)"
+GAMMA_CLAIM = "in progress (2026-12-06 09:00)"
+OWN_PLAN = f"""# Release 9.9.0
+
+## Steps
+
+### 1 — Alpha
+
+**Files:** `a.py`.
+**Done when** alpha works.
+
+### 2 — Beta
+
+**Files:** `b.py`.
+**Done when**:
+- the beta report names every surface;
+- a test pins the beta row.
+
+**Tried:** x
+
+### 3 — Gamma
+
+**Files:** `c.py`.
+**Done when** gamma works.
+
+## Order
+
+1, then 2, then 3.
+
+## Status
+
+| Step | State |
+| --- | --- |
+| 1 Alpha | done |
+| 2 Beta | {BETA_CLAIM} |
+| 3 Gamma | {GAMMA_CLAIM} |
+
+## Who does what
+
+| Step | Who | How |
+| --- | --- | --- |
+| 1 Alpha | coding session | `/devflow:add-feature` |
+| 2 Beta | coding session | `/devflow:add-feature` |
+| 3 Gamma | coding session | `/devflow:add-feature` |
+"""
+OWN_STATUS = f"""# Status
+
+| Release | What | Plan |
+|---|---|---|
+| **9.9.0** (in progress) | tally | `{OWN_PLAN_PATH}` |
+"""
+OTHER_TAB = "In progress (claimed by another tab, don't take): "
+
+
+def tool_use(**input) -> dict:
+    return {"type": "assistant", "message": {"role": "assistant", "content": [
+        {"type": "tool_use", "id": "t", "name": "Edit", "input": input}]}}
+
+
+CLAIM_RECORD = tool_use(file_path=OWN_PLAN_PATH, old_string="| 2 Beta | — |",
+                        new_string=f"| 2 Beta | {BETA_CLAIM} |")
+RESULT_RECORD = {"type": "user", "message": {"role": "user", "content": [
+    {"type": "tool_result", "tool_use_id": "t", "content": OWN_PLAN.split("## Status")[1]}]}}
+CONTEXT_RECORD = tool_use(file_path=OWN_PLAN_PATH,
+                          old_string=f"| 3 Gamma | {GAMMA_CLAIM} |\n| 4 Delta | — |",
+                          new_string=f"| 3 Gamma | {GAMMA_CLAIM} |\n| 4 Delta | done |")
+TRUNCATED = '{"type": "assistant", "message": {"content": [{"type": "tool_use", "input": {"new_string": "| 3 Gamma | ' \
+    + GAMMA_CLAIM
+
+
+class TestOwnClaim(unittest.TestCase):
+    def setUp(self):
+        self.scratch = Path(tempfile.mkdtemp(prefix="devflow-own-claim-"))
+        self.addCleanup(shutil.rmtree, self.scratch, ignore_errors=True)
+        self.project = self.scratch / "p"
+        (self.project / ".claude").mkdir(parents=True)
+        (self.project / ".claude" / "devflow.json").write_text(json.dumps({"name": "tally"}), encoding="utf-8")
+        (self.project / ".claude" / "devflow.md").write_text("# profile\n", encoding="utf-8")
+        (self.project / "docs" / "plans").mkdir(parents=True)
+        (self.project / "docs" / "STATUS.md").write_text(OWN_STATUS, encoding="utf-8")
+        self.write_plan(OWN_PLAN)
+        self.transcript = self.scratch / "session.jsonl"
+        self.write_transcript([CLAIM_RECORD, RESULT_RECORD, CONTEXT_RECORD], TRUNCATED)
+
+    def write_plan(self, text: str) -> None:
+        (self.project / OWN_PLAN_PATH).write_text(text, encoding="utf-8")
+
+    def write_transcript(self, records: list, tail: str = "") -> None:
+        text = "".join(json.dumps(record) + "\n" for record in records) + tail
+        self.transcript.write_text(text, encoding="utf-8")
+
+    def run_hook(self, input: str = "", *args: str, extra: dict | None = None) -> subprocess.CompletedProcess:
+        env = hook_env(self.project, self.scratch)
+        env["CLAUDE_PLUGIN_ROOT"] = str(ROOT)
+        env.update(extra or {})
+        return subprocess.run([sys.executable, str(SESSION_PATH), *args], capture_output=True, input=input,
+                              text=True, encoding="utf-8", env=env, timeout=60)
+
+    def hook(self, source: str | None, path: str | None = None) -> str:
+        data: dict = {"hook_event_name": "SessionStart"}
+        if source is not None:
+            data["source"] = source
+        data["transcript_path"] = str(self.transcript) if path is None else path
+        return json.dumps(data)
+
+    def other_tab_line(self, stdout: str) -> str:
+        found = [line for line in stdout.splitlines() if line.startswith(OTHER_TAB)]
+        self.assertEqual(len(found), 1, stdout)
+        return found[0]
+
+    def own_block(self, stdout: str) -> list[str]:
+        lines = stdout.splitlines()
+        first = next(i for i, line in enumerate(lines) if line.startswith("This tab's step"))
+        end = next(i for i in range(first, len(lines) + 1)
+                   if i == len(lines) or not lines[i].startswith(("This tab's step", "  ")))
+        return lines[first:end]
+
+    def assert_own_beta(self, source: str) -> None:
+        result = self.run_hook(self.hook(source))
+        self.assertEqual((result.returncode, result.stderr), (0, ""), source)
+        self.assertEqual(self.own_block(result.stdout), [
+            "This tab's step (claimed earlier in this session, not another tab's; carry on with it): 2 Beta",
+            "  Done when: - the beta report names every surface;",
+            "  - a test pins the beta row."])
+        other = self.other_tab_line(result.stdout)
+        self.assertEqual(other, OTHER_TAB + "3 Gamma")
+        self.assertNotIn("2 Beta", other)
+
+    def test_after_a_compaction_the_tabs_own_step_is_named_with_its_done_when(self):
+        self.assert_own_beta("compact")
+
+    def test_resume_names_the_tabs_own_step_too(self):
+        self.assert_own_beta("resume")
+
+    def test_a_startup_or_clear_in_another_tab_still_shows_it_as_claimed(self):
+        for source in ("startup", "clear", None):
+            result = self.run_hook(self.hook(source))
+            self.assertEqual((result.returncode, result.stderr), (0, ""), source)
+            self.assertNotIn("This tab's step", result.stdout, source)
+            self.assertEqual(self.other_tab_line(result.stdout), OTHER_TAB + "2 Beta; 3 Gamma", source)
+
+    def test_a_row_seen_only_in_a_result_or_as_unchanged_context_is_not_this_tabs(self):
+        self.write_transcript([RESULT_RECORD, CONTEXT_RECORD], TRUNCATED)
+        result = self.run_hook(self.hook("compact"))
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertNotIn("This tab's step", result.stdout)
+        self.assertEqual(self.other_tab_line(result.stdout), OTHER_TAB + "2 Beta; 3 Gamma")
+
+    def test_a_missing_or_broken_transcript_keeps_the_old_line(self):
+        broken = self.scratch / "broken.jsonl"
+        broken.write_text("not json at all\n{also not\n", encoding="utf-8")
+        inputs = [json.dumps({"source": "compact"}), self.hook("compact", str(self.scratch / "missing.jsonl")),
+                  self.hook("compact", str(broken)), json.dumps({"source": "compact", "transcript_path": 7})]
+        for text in inputs:
+            result = self.run_hook(text)
+            self.assertEqual((result.returncode, result.stderr), (0, ""), text)
+            self.assertNotIn("This tab's step", result.stdout, text)
+            self.assertEqual(self.other_tab_line(result.stdout), OTHER_TAB + "2 Beta; 3 Gamma", text)
+
+    def test_the_tabs_step_block_is_cut_at_2000_characters(self):
+        long = "y" * 5000
+        self.write_plan(OWN_PLAN.replace("- a test pins the beta row.", "- " + long))
+        result = self.run_hook(self.hook("compact"))
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        block = "\n".join(self.own_block(result.stdout))
+        self.assertLessEqual(len(block), 2000)
+        self.assertGreater(len(block), 1900)
+        self.assertTrue(block.startswith("This tab's step (claimed earlier in this session"), block[:80])
+        self.assertTrue(block.endswith(f"… (cut; the whole step: session_start.py --step {OWN_PLAN_PATH} 2)"),
+                        block[-120:])
+        self.assertEqual(self.other_tab_line(result.stdout), OTHER_TAB + "3 Gamma")
+
+    def test_a_long_first_step_leaves_the_second_steps_header_and_done_when(self):
+        self.write_plan(OWN_PLAN.replace("- a test pins the beta row.", "- " + "y" * 1950))
+        gamma = tool_use(file_path=OWN_PLAN_PATH, old_string="| 3 Gamma | — |",
+                         new_string=f"| 3 Gamma | {GAMMA_CLAIM} |")
+        self.write_transcript([CLAIM_RECORD, gamma])
+        result = self.run_hook(self.hook("compact"))
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertNotIn(OTHER_TAB, result.stdout)
+        block = self.own_block(result.stdout)
+        text = "\n".join(block)
+        self.assertLessEqual(len(text), 2000)
+        heads = [line for line in block if line.startswith("This tab's step")]
+        self.assertEqual(heads, [
+            "This tab's step (claimed earlier in this session, not another tab's; carry on with it): 2 Beta",
+            "This tab's step (claimed earlier in this session, not another tab's; carry on with it): 3 Gamma"])
+        gamma_at = block.index(heads[1])
+        self.assertTrue(block[gamma_at - 1].endswith(
+            f"… (cut; the whole step: session_start.py --step {OWN_PLAN_PATH} 2)"), block[gamma_at - 1][-120:])
+        self.assertEqual(block[gamma_at + 1:], ["  Done when: gamma works."])
+        self.assertGreater(len(text), 1900)
+
+    def test_step_lines_past_the_cap_all_print_without_their_done_when(self):
+        beta, gamma = "Beta " + "b" * 1100, "Gamma " + "g" * 1100
+        self.write_plan(OWN_PLAN.replace(f"| 2 Beta | {BETA_CLAIM} |", f"| 2 {beta} | {BETA_CLAIM} |")
+                        .replace(f"| 3 Gamma | {GAMMA_CLAIM} |", f"| 3 {gamma} | {GAMMA_CLAIM} |"))
+        claim_gamma = tool_use(file_path=OWN_PLAN_PATH, old_string="| 3 Gamma | — |",
+                               new_string=f"| 3 Gamma | {GAMMA_CLAIM} |")
+        self.write_transcript([CLAIM_RECORD, claim_gamma])
+        result = self.run_hook(self.hook("compact"))
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertNotIn(OTHER_TAB, result.stdout)
+        self.assertNotIn("Done when", result.stdout)
+        prefix = "This tab's step (claimed earlier in this session, not another tab's; carry on with it): "
+        block = self.own_block(result.stdout)
+        self.assertEqual(block, [f"{prefix}2 {beta}", f"{prefix}3 {gamma}"])
+        self.assertGreater(len("\n".join(block)), 2000)
+
+    def test_two_long_steps_share_the_room_and_each_ends_with_its_pointer(self):
+        long = OWN_PLAN.replace("- a test pins the beta row.", "- " + "y" * 3000)
+        long = long.replace("**Done when** gamma works.", "**Done when** " + "z" * 3000)
+        lines = session_start.own_step_lines(OWN_PLAN_PATH, long, [2, 3], session_start.step_states(long))
+        text = "\n".join(lines)
+        self.assertLessEqual(len(text), 2000)
+        self.assertGreater(len(text), 1990)
+        self.assertEqual(sum(line.startswith("This tab's step") for line in lines), 2)
+        gamma_at = next(i for i, line in enumerate(lines) if line.endswith("3 Gamma"))
+        self.assertTrue(lines[gamma_at - 1].endswith(f"--step {OWN_PLAN_PATH} 2)"))
+        self.assertTrue(lines[-1].endswith(f"--step {OWN_PLAN_PATH} 3)"))
+        self.assertTrue(lines[-1].startswith("  Done when: zzz"))
+
+    def test_done_when_reads_the_inline_and_bulleted_forms(self):
+        inline = "**Files:** `a.py`.\n**Done when** a test proves it; every surface.\n**Tried:** x"
+        self.assertEqual(session_start.done_when(inline), "a test proves it; every surface.")
+        colon_inside = "**Done when:** it works\n  and stays working.\n\nMore text."
+        self.assertEqual(session_start.done_when(colon_inside), "it works\nand stays working.")
+        bulleted = "**Done when**:\n- one;\n- two.\n**Tried:** x"
+        self.assertEqual(session_start.done_when(bulleted), "- one;\n- two.")
+        self.assertIsNone(session_start.done_when("**Files:** `a.py`.\n**Needs** nothing."))
+        self.assertIsNone(session_start.done_when("**Done when**\n\n- detached"))
+
+    def test_a_step_without_done_when_points_to_the_step_command(self):
+        self.write_plan(OWN_PLAN.replace("**Done when**:\n- the beta report names every surface;\n"
+                                         "- a test pins the beta row.\n", ""))
+        result = self.run_hook(self.hook("compact"))
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertEqual(self.own_block(result.stdout)[1],
+                         f"  Done when: not found; read the step with session_start.py --step {OWN_PLAN_PATH} 2.")
+
+    def test_own_claims_skips_old_strings_results_and_a_half_line(self):
+        states = session_start.step_states(OWN_PLAN)
+        self.assertEqual(session_start.own_claims(str(self.transcript), states, [2, 3]), [2])
+        self.assertEqual(session_start.own_claims(None, states, [2, 3]), [])
+        self.assertEqual(session_start.own_claims(str(self.scratch / "missing"), states, [2, 3]), [])
+        deep = '{"type": "assistant", "x": ' + "[" * 100000 + json.dumps(GAMMA_CLAIM) + "]" * 100000 + "}"
+        self.write_transcript([CLAIM_RECORD], deep + "\n")
+        self.assertEqual(session_start.own_claims(str(self.transcript), states, [2, 3]), [2])
+
+    def test_next_step_flag_ignores_a_compaction(self):
+        plain = self.run_hook("", "--next-step")
+        compacted = self.run_hook(self.hook("compact"), "--next-step")
+        self.assertEqual((plain.returncode, plain.stderr), (0, ""))
+        self.assertEqual((compacted.returncode, compacted.stdout, compacted.stderr),
+                         (plain.returncode, plain.stdout, plain.stderr))
+        self.assertIn("Stop: no step of", compacted.stdout)
+        self.assertNotIn("Run:", compacted.stdout)
+        self.assertNotIn("This tab's step", compacted.stdout)
+
+    def test_off_mode_names_no_step_after_a_compaction(self):
+        result = self.run_hook(self.hook("compact"), extra={OUTPUT_ENV: "off"})
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertEqual(result.stdout, f"devflow base: {os.path.abspath(ROOT)}\n")
+
+
 if __name__ == "__main__":
     unittest.main()
