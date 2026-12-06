@@ -73,13 +73,23 @@ Bug fixes first: 1. Then 2. Then 3, the release: through the candidate phase wit
 
 _Keep this section only when two tabs will work at once. The project manager keeps it up to date._ When two lanes run at once:
 
-1. One worktree and branch per lane (`lane/a`, `lane/b`), each made from the main branch.
+1. One worktree and branch per lane (`lane/a`, `lane/b`), each made from the main branch. Each lane's tab runs in the main checkout, where it claims its step and edits its own Status row as usual; only the agents work in the worktree. In local-only mode a tab may also run inside its worktree, since the store is shared.
 2. A lane edits only its own rows of the Status table, and only its own new `docs/BEHAVIOUR.md` entries.
-3. To merge, the lane rebases on the main branch, runs every **Verify** command from `.claude/devflow.md`, pushes the branch and waits for green CI.
+3. To merge, the lane rebases on the main branch, runs every **Verify** command from `.claude/devflow.md`, pushes the branch and waits for green CI. The rebase and Verify run in the lane's worktree.
 4. The maintainer approves each merge. Merges are fast-forward only, one lane at a time.
 5. After a merge, the other lane rebases before its next step.
 
 Run at most two lanes, and only where the steps' **Files** lines don't overlap: one maintainer reviews every merge.
+
+**A lane's worktree**, done after the claim:
+
+1. **Where you are.** Run `git rev-parse --path-format=absolute --git-dir --git-common-dir`; when its two lines differ, the tab is in a worktree.
+   - In local-only mode (a session-start `Store:` line), use that worktree as the lane.
+   - In in-repo mode the status file and plans are not there: they are gitignored, or on the lane's branch. Stop, and run the lane's tab from the main checkout, the folder above the common dir.
+2. **Make it.** `git check-ignore -q .worktrees/lane-a` must succeed. If it fails, ask the maintainer to add `.worktrees/` to `.gitignore` or to `<common dir>/info/exclude` (only the latter in local-only mode), and wait. Then run `git worktree add .worktrees/lane-a -b lane/a <main branch>`.
+3. **A clean baseline.** Run every **Verify** command in the worktree (`cd .worktrees/lane-a && <command>`). If one fails, say so and stop: a lane never starts on red.
+4. **The briefs.** Every agent brief gets the worktree's absolute path: every file the agent reads or edits, and every command it runs, is there. `review_diff.py`, Verify, the commit and the push run in the worktree, on the lane's branch.
+5. **Remove it** after the lane's last merge: `git worktree remove .worktrees/lane-a`, then `git branch -d lane/a`. Never use `--force` or `-D`. A refusal means the lane holds work that is not merged: say so and leave it.
 
 Lanes: <lane a: steps N, M> and <lane b: steps P, Q>. Shared files that keep them in sequence: <paths, or none>.
 

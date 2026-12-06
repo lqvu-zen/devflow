@@ -1073,6 +1073,34 @@ def off_lines(base: str, store: Path | None, layout: Layout = DEFAULT_LAYOUT) ->
     return lines
 
 
+def main_checkout(project: Path) -> Path | None:
+    if not (Path(project) / ".git").is_file():
+        return None
+    try:
+        common = devflow_store.common_dir(project)
+    except devflow_store.StoreError:
+        return None
+    if common.name != ".git":
+        return None
+    return common.parent
+
+
+def worktree_lines(main: Path, layout: Layout = DEFAULT_LAYOUT) -> list[str]:
+    return [f"Plan: none in this worktree; in in-repo mode the status file and plans are in the main "
+            f"checkout {main} ({layout.status_file}, {layout.plans_dir}/).",
+            f"Stop: this is a worktree; the status file and plans are in the main checkout. "
+            f"Next: run this tab from {main}."]
+
+
+def _lane_main(project: Path, status_md: str | None, layout: Layout) -> Path | None:
+    if status_md is not None:
+        return None
+    main = main_checkout(project)
+    if main is None or not (main / layout.status_file).is_file():
+        return None
+    return main
+
+
 def report(run: Runner, project: Path, layout: Layout = DEFAULT_LAYOUT,
            session_id: str | None = None, store: Path | None = None, base: str | None = None,
            mode: str = "full") -> str:
@@ -1095,7 +1123,11 @@ def report(run: Runner, project: Path, layout: Layout = DEFAULT_LAYOUT,
     next_md = _read(files / next_path) if next_path else None
     archived = archived_plans(files, status_md, layout)
     local = project_skills(project)
-    lines += plan_lines(plan, plan_md, layout, next_path, next_md, archived, local)
+    main = _lane_main(project, status_md, layout) if store is None else None
+    if main is not None:
+        lines.append(worktree_lines(main, layout)[0])
+    else:
+        lines += plan_lines(plan, plan_md, layout, next_path, next_md, archived, local)
     choice = _choice(plan, plan_md, next_path, next_md, layout, archived, local)
     if choice is not None and choice.fallback:
         models = models_line(layout, next_md, choice.number, session_id, quiet=short)
@@ -1136,6 +1168,9 @@ def next_step_lines(project: Path, layout: Layout = DEFAULT_LAYOUT,
         local = project_skills(project)
     status_md = _read(project / layout.status_file)
     plan = current_plan(status_md, layout) if status_md else None
+    main = _lane_main(project, status_md, layout)
+    if main is not None:
+        return worktree_lines(main, layout)
     if not plan:
         return [f"Plan: none found in {layout.status_file}.",
                 f"Stop: no current plan in {layout.status_file}. Next: run /devflow:manage-project."]

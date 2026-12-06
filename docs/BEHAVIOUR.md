@@ -33,12 +33,12 @@ Each entry is one line the user would recognise, **every surface** it appears on
 | Area | File | Rows |
 | --- | --- | --- |
 | Guard | `docs/behaviour/guard.md` | GD-01 to GD-19 |
-| Session start | `docs/behaviour/session-start.md` | SS-01 to SS-10 |
+| Session start | `docs/behaviour/session-start.md` | SS-01 to SS-11 |
 | CI check | `docs/behaviour/ci-check.md` | CK-01 to CK-10 |
 | Process-escape review | `docs/behaviour/process-escape-review.md` | PE-01 to PE-05 |
 | Workflow skills: the pipeline | `docs/behaviour/workflow-pipeline.md` | WF-01 to WF-08, WF-11, WF-20, WF-26, WF-37, WF-40 to WF-45, WF-47, WF-52 to WF-54 |
 | Workflow skills: models, the board and parts | `docs/behaviour/workflow-models.md` | WF-15 to WF-19, WF-23 |
-| Workflow skills: running the plan | `docs/behaviour/workflow-plan-runs.md` | WF-22, WF-27, WF-29, WF-32, WF-39 |
+| Workflow skills: running the plan | `docs/behaviour/workflow-plan-runs.md` | WF-22, WF-27, WF-29, WF-32, WF-39, WF-56 |
 | Workflow skills: the project manager | `docs/behaviour/workflow-manage-project.md` | WF-09, WF-21, WF-24 to WF-25, WF-46, WF-51, WF-55 |
 | Workflow skills: skill files and plugins | `docs/behaviour/workflow-skill-files.md` | WF-10, WF-12 to WF-14, WF-28, WF-30 to WF-31, WF-33 to WF-36, WF-38, WF-48 to WF-50 |
 | Setup and templates | `docs/behaviour/setup-and-templates.md` | TP-01 to TP-17 |
@@ -85,6 +85,7 @@ A process rule broken by a session (not a bug in the product) gets one line here
 - **WF-32** a real headless runner session with `--decide-without-asking` taking a design stop and committing: needs a human run of `tools/plan_runner.py` against a throwaway project.
 - **WF-38, TP-10, SS-09** on a real install: the exact `pluginConfigs` key a marketplace install and `--plugin-dir` write in the user `settings.json`, what `${user_config.<key>}` renders as when unset, whether a Claude Code version without `userConfig` support rejects the manifest, and `/devflow:setup` suggesting the settings: needs a human run that sets each option in `/config`.
 - **WF-39** a real paid `/run-evals` run in WSL from a session, and the cherry-pick of its record commit from a WSL clone onto `develop`: needs a human and a budget the maintainer approves; `eval::run-evals/runs-within-the-budget` has not had its first paid run.
+- **WF-56** the recorded manual run of two lanes in-repo and two in a linked project, each lane in its worktree claiming its step (in-repo in the main checkout, linked in the store): needs a human.
 - **WF-36** the install lines on a clean Claude profile, and each `enabledPlugins` key set to `false`: needs a human run in Claude Code; the wording is tested.
 - **WF-41** the plan-mandated stop under deciding without asking, and the scoped re-review in a real run: no case yet; `eval::add-feature/plan-mandated-defect-stops` and `eval::add-feature/reviewer-weighs-a-planted-diff` have not had their first paid run.
 - **WF-42** a real run whose implementer returns needs context or blocked, or answers a BLOCKER with evidence: no case yet.

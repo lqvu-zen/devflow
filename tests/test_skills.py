@@ -311,6 +311,37 @@ class TestStopRules(unittest.TestCase):
         self.assertIn(limit, _subsection(RELEASE, "### B4."))
 
 
+LANES = "**Lanes.**"
+LANE_LABEL = "A lane's worktree"
+PLAN_TEMPLATE = TEMPLATES / "plan.md"
+
+
+def _paragraph(path: Path, lead: str) -> str:
+    lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line.startswith(lead)]
+    return lines[0] if len(lines) == 1 else ""
+
+
+class TestLaneRule(unittest.TestCase):
+    def test_add_feature_and_fix_bug_share_the_lanes_paragraph(self):
+        rule = _paragraph(ADD_FEATURE, LANES)
+        self.assertIn(f"\"{LANE_LABEL}\"", rule)
+        self.assertIn("\"Parallel lanes and merging\"", rule)
+        self.assertEqual(_paragraph(FIX_BUG, LANES), rule)
+
+    def test_the_plan_template_holds_the_lane_procedure(self):
+        text = PLAN_TEMPLATE.read_text(encoding="utf-8")
+        start = text.index("## Parallel lanes and merging")
+        section = text[start:text.index("\n## ", start + 1)]
+        self.assertIn(f"**{LANE_LABEL}**", section)
+        for command in ("git rev-parse --path-format=absolute --git-dir --git-common-dir",
+                        "git check-ignore -q .worktrees/lane-a",
+                        "git worktree add .worktrees/lane-a -b lane/a <main branch>",
+                        "git worktree remove .worktrees/lane-a",
+                        "git branch -d lane/a"):
+            self.assertIn(f"`{command}`", section)
+        self.assertIn("Never use `--force` or `-D`.", section)
+
+
 def _write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="") as handle:

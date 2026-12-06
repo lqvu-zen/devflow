@@ -532,6 +532,14 @@ SKILL_COMMANDS = [
     "python /home/u/.claude/plugins/devflow/tools/model_check.py --model \"designer: Opus, high\"",
     "python /home/u/.claude/plugins/devflow/hooks/session_start.py --next-step",
     'date "+%Y-%m-%d %H:%M:%S %z"',
+    "git rev-parse --path-format=absolute --git-dir --git-common-dir",
+    "git check-ignore -q .worktrees/lane-a",
+    "git worktree add .worktrees/lane-a -b lane/a main",
+    "cd D:/Projects/RYOS/.worktrees/lane-a && uv run --no-project --with pytest pytest -q",
+    "git -C D:/Projects/RYOS/.worktrees/lane-a add ryos/x.py && "
+    "git -C D:/Projects/RYOS/.worktrees/lane-a commit -m \"Lane a\"",
+    "git worktree remove .worktrees/lane-a",
+    "git branch -d lane/a",
 ]
 
 
@@ -567,6 +575,12 @@ class TestGuardSkillCommands(unittest.TestCase):
                     unittest.mock.patch.object(guard, "run_push_checks", return_value=guard.ALLOW):
                 result = linked(command, managed=dirty, env=env)
                 self.assertEqual(result.kind, "allow", f"{command!r} was {result}")
+
+    def test_a_discard_in_a_lane_worktree_is_still_judged(self):
+        for command in ("git -C D:/Projects/RYOS/.worktrees/lane-a reset --hard",
+                        "cd D:/Projects/RYOS && git -C .worktrees/lane-a reset --hard"):
+            with self.subTest(command=command):
+                self.assertEqual(verdict(command, managed=dirty).kind, "deny")
 
 
 class TestAnotherProject(unittest.TestCase):

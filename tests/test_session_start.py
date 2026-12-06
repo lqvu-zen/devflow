@@ -1561,6 +1561,59 @@ def worktree(main: Path, wt: Path) -> Path:
     return wt
 
 
+class TestLaneWorktree(unittest.TestCase):
+    def setUp(self):
+        self.base = Path(tempfile.mkdtemp(prefix="devflow-lane-"))
+        self.addCleanup(shutil.rmtree, self.base, ignore_errors=True)
+        self.main = self.base / "main"
+        for folder in (self.main, self.main / ".worktrees" / "lane-a"):
+            (folder / ".claude").mkdir(parents=True, exist_ok=True)
+            (folder / ".claude" / "devflow.json").write_text("{}", encoding="utf-8")
+        self.wt = worktree(self.main, self.main / ".worktrees" / "lane-a")
+
+    def with_status(self):
+        (self.main / "docs" / "plans").mkdir(parents=True)
+        (self.main / "docs" / "STATUS.md").write_text(TWO_STATUS, encoding="utf-8")
+        (self.main / CURRENT_PATH).write_text(CURRENT, encoding="utf-8")
+
+    def summary(self, project: Path) -> str:
+        return session_start.report(lambda argv: None, project, session_start.Layout({}))
+
+    def test_the_flag_names_the_main_checkout(self):
+        self.with_status()
+        self.assertEqual(session_start.next_step_lines(self.wt), [
+            f"Plan: none in this worktree; in in-repo mode the status file and plans are in the main "
+            f"checkout {self.main} (docs/STATUS.md, docs/plans/).",
+            f"Stop: this is a worktree; the status file and plans are in the main checkout. "
+            f"Next: run this tab from {self.main}."])
+
+    def test_the_summary_names_the_main_checkout(self):
+        self.with_status()
+        text = self.summary(self.wt)
+        self.assertIn(f"\nPlan: none in this worktree; in in-repo mode the status file and plans are in the "
+                      f"main checkout {self.main} (docs/STATUS.md, docs/plans/).\n", text)
+        self.assertNotIn("Plan: none found", text)
+        self.assertNotIn("Stop:", text)
+
+    def test_a_main_checkout_without_a_status_file_is_none_found(self):
+        self.assertEqual(session_start.next_step_lines(self.wt)[0], "Plan: none found in docs/STATUS.md.")
+        self.assertIn("\nPlan: none found in docs/STATUS.md.\n", self.summary(self.wt))
+
+    def test_a_bare_common_dir_is_none_found(self):
+        bare = self.base / "repo.git"
+        admin = bare / "worktrees" / "lane-b"
+        admin.mkdir(parents=True)
+        (admin / "commondir").write_text("../..\n", encoding="utf-8")
+        (self.base / "docs").mkdir()
+        (self.base / "docs" / "STATUS.md").write_text(TWO_STATUS, encoding="utf-8")
+        lane = self.base / "lane-b"
+        (lane / ".claude").mkdir(parents=True)
+        (lane / ".git").write_text(f"gitdir: {admin.as_posix()}\n", encoding="utf-8")
+        self.assertIsNone(session_start.main_checkout(lane))
+        self.assertEqual(session_start.next_step_lines(lane)[0], "Plan: none found in docs/STATUS.md.")
+        self.assertIn("\nPlan: none found in docs/STATUS.md.\n", self.summary(lane))
+
+
 @unittest.skipUnless(shutil.which("sh") and shutil.which("uv"), "needs sh and uv")
 class TestSessionHookCommand(unittest.TestCase):
     def setUp(self):
