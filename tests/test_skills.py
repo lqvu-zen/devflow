@@ -2866,6 +2866,22 @@ class TestTestsNameTheBreak(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, report)
 
+    def test_the_implementer_proves_the_line_with_the_mutation_script(self):
+        work = _section(IMPLEMENTER, "## How to work")
+        bullet = next(line for line in work.splitlines() if line.startswith("- **Prove each `Fails if:` line.**"))
+        for phrase in ("`tools/mutate.py`", "with the one mutation the line names", "Quote its line.",
+                       "`green (survived)`", "An `error` line proves nothing"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, bullet)
+        self.assertIn("the line `mutate.py` printed", _section(IMPLEMENTER, "## Report"))
+        helped = subprocess.run([sys.executable, str(ROOT / "tools" / "mutate.py"), "--help"],
+                                capture_output=True, text=True, encoding="utf-8").stdout
+        flags = set(re.findall(r"--[a-z]+", bullet.split("Where `$DEVFLOW_ROOT`")[0]))
+        self.assertTrue(flags)
+        for flag in sorted(flags):
+            with self.subTest(flag=flag):
+                self.assertIn(flag, helped)
+
     def test_fix_bugs_review_asks_for_the_break(self):
         self.assertIn("would go red under its `Fails if:` change", _subsection(FIX_BUG, "### 5."))
         self.assertNotIn("genuinely covers the bug", FIX_BUG.read_text(encoding="utf-8"))

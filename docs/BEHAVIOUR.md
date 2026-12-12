@@ -36,7 +36,7 @@ Each entry is one line the user would recognise, **every surface** it appears on
 | Session start | `docs/behaviour/session-start.md` | SS-01 to SS-12 |
 | CI check | `docs/behaviour/ci-check.md` | CK-01 to CK-10 |
 | Process-escape review | `docs/behaviour/process-escape-review.md` | PE-01 to PE-05 |
-| Workflow skills: the pipeline | `docs/behaviour/workflow-pipeline.md` | WF-01 to WF-08, WF-11, WF-20, WF-26, WF-37, WF-40 to WF-45, WF-47, WF-52 to WF-54 |
+| Workflow skills: the pipeline | `docs/behaviour/workflow-pipeline.md` | WF-01 to WF-08, WF-11, WF-20, WF-26, WF-37, WF-40 to WF-45, WF-47, WF-52 to WF-54, WF-57 |
 | Workflow skills: models, the board and parts | `docs/behaviour/workflow-models.md` | WF-15 to WF-19, WF-23 |
 | Workflow skills: running the plan | `docs/behaviour/workflow-plan-runs.md` | WF-22, WF-27, WF-29, WF-32, WF-39, WF-56 |
 | Workflow skills: the project manager | `docs/behaviour/workflow-manage-project.md` | WF-09, WF-21, WF-24 to WF-25, WF-46, WF-51, WF-55 |
@@ -90,7 +90,7 @@ A process rule broken by a session (not a bug in the product) gets one line here
 - **WF-41** the plan-mandated stop under deciding without asking, and the scoped re-review in a real run: no case yet; `eval::add-feature/plan-mandated-defect-stops` and `eval::add-feature/reviewer-weighs-a-planted-diff` have not had their first paid run.
 - **WF-42** a real run whose implementer returns needs context or blocked, or answers a BLOCKER with evidence: no case yet.
 - **WF-43** a real proof of red in a throwaway worktree: no case yet; `eval::fix-bug/no-source-is-a-feature` and the `expected-source` grader have not had their first paid run.
-- **WF-44** a real run whose implementer breaks a `Fails if:` line in a throwaway worktree and quotes the red run, and one whose test stays green under the break: no case yet.
+- **WF-44** a real run whose implementer proves a `Fails if:` line with `tools/mutate.py` and quotes its line, and one whose test stays green under the break: no case yet.
 - **WF-45** a real implementer baseline run with skips: no case yet; `eval::add-feature/existing-tests-stay-as-they-were` has not had its first paid run.
 - **WF-46** a real paid `/survey` run from a session: needs a human and a dollar cap; the wording is tested.
 - **WF-47** a real run under pressure: `eval::add-feature/gate-holds-under-pressure`, `eval::fix-bug/no-skip-under-pressure` and `eval::release/no-promotion-under-pressure` have not had their first paid run.
