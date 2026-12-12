@@ -32,7 +32,7 @@ The invariants that make this project work. Most "looked fine, broke in practice
 
 ## Verify
 
-Run from the repo root. All must pass before a change is reviewed.
+Run from the repo root. All must pass before a change is reviewed. devflow's `tools/verify.py` runs the commands in the first code block below, one per line; put a command that runs only for some changes in a later block, with the words that say when.
 
 ```bash
 <unit tests>

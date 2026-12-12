@@ -119,7 +119,7 @@ Agent({ description: "Fix <bug>", subagent_type: "devflow:implementer", prompt: 
 
 The brief includes, verbatim: the root cause and fix plan; the failing test to add; the whole **Architecture rules** section (the fix must not trade one violation for another); the **Verify**, **Edit bounds** and **See it working** sections; the escape line and its check, if any; and: *"Apply the fix and add the failing test, then run every Verify command and the repro; at most two fix rounds after the first run, then stop and report what is still red. Do not commit or push. Report as your instructions say, with a one-line repro-gone note."*
 
-When the agent returns, **verify before moving on**. Run `python <plugin>/tools/review_diff.py` and the main test command yourself, then check the diff file it prints, new untracked files and their content included:
+When the agent returns, **verify before moving on**. Run `python <plugin>/tools/verify.py` yourself, then check the diff file it prints, new untracked files and their content included:
 
 - [ ] The report says how the regression test was shown failing on the old code and under its `Fails if:` change, and it passes on the fix.
 - [ ] The fix addresses the root cause from step 3, not just the symptom.

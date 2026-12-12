@@ -36,7 +36,7 @@ Each entry is one line the user would recognise, **every surface** it appears on
 | Session start | `docs/behaviour/session-start.md` | SS-01 to SS-12 |
 | CI check | `docs/behaviour/ci-check.md` | CK-01 to CK-10 |
 | Process-escape review | `docs/behaviour/process-escape-review.md` | PE-01 to PE-05 |
-| Workflow skills: the pipeline | `docs/behaviour/workflow-pipeline.md` | WF-01 to WF-08, WF-11, WF-20, WF-26, WF-37, WF-40 to WF-45, WF-47, WF-52 to WF-54, WF-57 to WF-59 |
+| Workflow skills: the pipeline | `docs/behaviour/workflow-pipeline.md` | WF-01 to WF-08, WF-11, WF-20, WF-26, WF-37, WF-40 to WF-45, WF-47, WF-52 to WF-54, WF-57 to WF-59, WF-61 |
 | Workflow skills: models, the board and parts | `docs/behaviour/workflow-models.md` | WF-15 to WF-19, WF-23, WF-60 |
 | Workflow skills: running the plan | `docs/behaviour/workflow-plan-runs.md` | WF-22, WF-27, WF-29, WF-32, WF-39, WF-56 |
 | Workflow skills: the project manager | `docs/behaviour/workflow-manage-project.md` | WF-09, WF-21, WF-24 to WF-25, WF-46, WF-51, WF-55 |

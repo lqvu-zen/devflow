@@ -16,6 +16,7 @@ python hooks/session_start.py --next-step
 python tools/devflow_checks.py version|comments|attribution|anchors|docs [--config PATH]
 python tools/model_check.py --board
 python tools/review_diff.py
+python tools/verify.py [--timeout SECONDS]
 python tools/plan_runner.py
 ```
 
@@ -37,6 +38,7 @@ The plugin is mostly prompts and config; the only real code is the Python in `ho
   - `tools/model_check.py`: prints the model board, and checks the model each agent call of a session ran on against it.
   - `tools/plan_runner.py`: runs the plan's steps on `develop`, one fresh headless session each, until a stop.
   - `tools/review_diff.py`: writes the change against HEAD, new files included and secrets left out, to a file under the git dir for the reviewer's brief (`add-feature` and `fix-bug` step 4).
+  - `tools/verify.py`: runs the first code block of the profile's **Verify** and `review_diff.py`, and prints each command's counts, the diff file's path and the changed files (`add-feature` and `fix-bug` step 4).
   - `tools/mutate.py`: runs a test command once per mutation (old text to new text in one file) in a throwaway worktree holding the session's changes, and prints red (caught) or green (survived) for each (the implementer's `Fails if:` proof).
   - `tools/line_endings.py`: gives the changed and new files (`git status`) the line endings `.gitattributes` or `.editorconfig` sets for each path, and prints each file it changed (the implementer runs it before each verify run).
   - `tools/session_extract.py`: shrinks recent sessions to text for `manage-project`'s process-escape review.

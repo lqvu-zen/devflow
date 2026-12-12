@@ -2499,8 +2499,9 @@ class TestBrainstorm(unittest.TestCase):
 
 REVIEWER = ROOT / "agents" / "reviewer.md"
 REVIEW_DIFF = ROOT / "tools" / "review_diff.py"
+VERIFY = ROOT / "tools" / "verify.py"
 REVIEW_DIFF_VERIFY = (
-    "Run `python <plugin>/tools/review_diff.py` and the main test command yourself, then check the diff "
+    "Run `python <plugin>/tools/verify.py` yourself, then check the diff "
     "file it prints, new untracked files and their content included:"
 )
 REVIEW_DIFF_BRIEF = (
@@ -2546,6 +2547,7 @@ class TestReviewSeesNewFiles(unittest.TestCase):
 
     def test_the_named_command_exists(self):
         self.assertTrue(REVIEW_DIFF.is_file())
+        self.assertTrue(VERIFY.is_file())
 
     def test_the_reviewer_reads_the_file_and_may_list_new_files_but_never_writes(self):
         text = REVIEWER.read_text(encoding="utf-8")

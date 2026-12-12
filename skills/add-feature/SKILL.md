@@ -114,7 +114,7 @@ Agent({ description: "Implement <feature>", subagent_type: "devflow:implementer"
 
 The brief includes, verbatim: the **full approved plan**; the whole **Architecture rules** section; the **Verify**, **Edit bounds** and **See it working** sections; and: *"Implement the plan as your instructions say, within Edit bounds and at most two fix rounds after the first run. Do not commit or push."*
 
-When the agent returns, **verify before moving on**. Run `python <plugin>/tools/review_diff.py` and the main test command yourself, then check the diff file it prints, new untracked files and their content included:
+When the agent returns, **verify before moving on**. Run `python <plugin>/tools/verify.py` yourself, then check the diff file it prints, new untracked files and their content included:
 
 - [ ] Changes match the approved plan; nothing extra crept in.
 - [ ] Every rule in **Architecture rules** holds in the changed code.

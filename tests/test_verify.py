@@ -1,0 +1,212 @@
+from __future__ import annotations
+
+import os
+import shlex
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+TOOL = ROOT / "tools" / "verify.py"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from test_checks import GitRepo
+
+FENCE = "```"
+
+
+def command_line(*parts: str) -> str:
+    if os.name == "nt":
+        return subprocess.list2cmdline(list(parts))
+    return shlex.join(parts)
+
+
+class VerifyCase(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(temp.cleanup)
+        self.tmp = Path(temp.name).resolve()
+        self.folder = self.tmp / "repo"
+        self.folder.mkdir()
+        self.scripts = self.tmp / "scripts"
+        self.scripts.mkdir()
+        self.repo = GitRepo(self.folder)
+        self.repo.git("config", "core.autocrlf", "false")
+        self.count = 0
+
+    def write(self, name: str, text: str, folder: Path | None = None) -> Path:
+        path = (folder or self.folder) / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(text.encode("utf-8"))
+        return path
+
+    def fake(self, out: str = "", err: str = "", code: int = 0, sleep: float = 0,
+             touch: str = "") -> str:
+        self.count += 1
+        body = (f"import sys, time\n"
+                f"sys.stdout.write({out!r})\nsys.stderr.write({err!r})\n"
+                f"sys.stdout.flush()\nsys.stderr.flush()\n")
+        if touch:
+            body += f"open({touch!r}, 'w').write('x')\n"
+        if sleep:
+            body += f"time.sleep({sleep!r})\n"
+        body += f"sys.exit({code})\n"
+        script = self.write(f"fake{self.count}.py", body, self.scripts)
+        return command_line(sys.executable, str(script))
+
+    def profile(self, verify_section: str) -> str:
+        return ("# Project\n\n## Architecture rules\n\n- one\n\n" + verify_section
+                + "\n## Edit bounds\n\n- all\n")
+
+    def block(self, *commands: str, intro: str = "Run from the repo root.\n") -> str:
+        return f"## Verify\n\n{intro}\n{FENCE}bash\n" + "\n".join(commands) + f"\n{FENCE}\n"
+
+    def project(self, verify_section: str, extra: dict[str, str] | None = None) -> None:
+        files = {".claude/devflow.json": "{}", ".claude/devflow.md": self.profile(verify_section),
+                 "a.txt": "one\n"}
+        files.update(extra or {})
+        for name, text in files.items():
+            self.write(name, text)
+        self.repo.git("add", "-A")
+        self.repo.git("commit", "-q", "-m", "Base")
+
+    def run_tool(self, *args: str, timeout: float = 120) -> subprocess.CompletedProcess:
+        env = dict(self.repo.env, GIT_CEILING_DIRECTORIES=str(self.tmp))
+        return subprocess.run([sys.executable, str(TOOL), *args], cwd=self.folder,
+                              capture_output=True, text=True, encoding="utf-8", env=env,
+                              timeout=timeout)
+
+
+class TestVerify(VerifyCase):
+    def test_it_runs_each_command_of_the_first_block_and_prints_its_counts(self):
+        marker = self.folder / "marker.txt"
+        first = self.fake(err="Ran 4 tests in 0.010s\n\nOK (skipped=1)\n")
+        second = self.fake(out="===== 2 passed, 1 skipped in 0.12s =====\n")
+        later = self.fake(touch=str(marker))
+        section = (f"## Verify\n\nRun it.\n\n{FENCE}bash\n# note\n{first}\n\n{second}\n{FENCE}\n\n"
+                   f"Also, for some changes:\n\n{FENCE}bash\n{later}\n{FENCE}\n")
+        self.project(section)
+        done = self.run_tool()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn(f"green: {first}", done.stdout)
+        self.assertIn(f"green: {second}", done.stdout)
+        self.assertIn("  3 passed, 0 failed, 1 skipped; exit 0", done.stdout)
+        self.assertIn("  2 passed, 0 failed, 1 skipped; exit 0", done.stdout)
+        self.assertIn("verify.py: 2 green, 0 red", done.stdout)
+        self.assertFalse(marker.exists())
+
+    def test_a_tool_that_prints_no_counts_says_not_reported(self):
+        command = self.fake(out="all clean\n")
+        self.project(self.block(command))
+        done = self.run_tool()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn(f"green: {command}", done.stdout)
+        self.assertIn("  passed: not reported, failed: not reported, skipped: not reported; exit 0",
+                      done.stdout)
+
+    def test_a_failing_command_is_red_and_the_later_ones_still_run(self):
+        bad = self.fake(err="FAIL: test_x (m.T.test_x)\n\nRan 5 tests in 0.1s\n\n"
+                            "FAILED (failures=1, errors=1)\n", code=1)
+        good = self.fake(out="fine\n")
+        self.project(self.block(bad, good))
+        done = self.run_tool()
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn(f"red: {bad}", done.stdout)
+        self.assertIn("  3 passed, 2 failed, 0 skipped; exit 1", done.stdout)
+        self.assertIn("    FAIL: test_x (m.T.test_x)", done.stdout)
+        self.assertIn(f"green: {good}", done.stdout)
+        self.assertIn("verify.py: 1 green, 1 red", done.stdout)
+
+    def test_a_run_where_no_test_ran_is_red(self):
+        outputs = {"all skipped": "Ran 2 tests in 0.001s\n\nOK (skipped=2)\n",
+                   "none ran": "Ran 0 tests in 0.000s\n\nNO TESTS RAN\n"}
+        for name, text in outputs.items():
+            with self.subTest(name):
+                command = self.fake(err=text)
+                self.write(".claude/devflow.md", self.profile(self.block(command)))
+                done = self.run_tool()
+                self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+                self.assertIn(f"red (no test ran): {command}", done.stdout)
+
+    def test_a_hanging_command_is_killed_at_the_timeout(self):
+        command = self.fake(sleep=120)
+        self.project(self.block(command))
+        started = time.monotonic()
+        done = self.run_tool("--timeout", "2", timeout=100)
+        self.assertLess(time.monotonic() - started, 60)
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn(f"red (timed out after 2 s): {command}", done.stdout)
+        self.assertIn("; no exit", done.stdout)
+
+    def test_it_writes_the_review_diff_and_lists_the_changed_files(self):
+        command = self.fake(out="ok\n")
+        self.project(self.block(command))
+        self.write("a.txt", "two\n")
+        self.write("b.txt", "fresh\n")
+        done = self.run_tool()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        lines = done.stdout.splitlines()
+        diff = Path(next(line for line in lines if line.startswith("diff: "))[len("diff: "):])
+        git_dir = Path(self.repo.git("rev-parse", "--absolute-git-dir")).resolve()
+        self.assertTrue(diff.is_file())
+        self.assertEqual(diff.resolve().parent, (git_dir / "devflow-review").resolve())
+        self.assertIn("fresh", diff.read_text(encoding="utf-8"))
+        self.assertIn("changed:", lines)
+        self.assertIn(" M a.txt", done.stdout)
+        self.assertIn("?? b.txt", done.stdout)
+
+    def test_a_verify_section_it_cannot_read_is_an_error_naming_the_heading(self):
+        cases = {
+            "no heading": "## Edit rules\n\nnothing\n",
+            "other heading only": f"## Verifying\n\n{FENCE}\npython -m unittest\n{FENCE}\n",
+            "prose and no block": "## Verify\n\nRun the tests by hand.\n",
+            "empty block": f"## Verify\n\n{FENCE}bash\n\n# only a note\n{FENCE}\n",
+            "placeholder block": self.block("<unit tests>", "<lint>"),
+            "unclosed block": f"## Verify\n\n{FENCE}bash\npython -m unittest\n",
+        }
+        self.write(".claude/devflow.json", "{}")
+        self.repo.git("add", "-A")
+        self.repo.git("commit", "-q", "-m", "Base")
+        for name, section in cases.items():
+            with self.subTest(name):
+                self.write(".claude/devflow.md", self.profile(section))
+                self.assert_error()
+        with self.subTest("no profile"):
+            (self.folder / ".claude" / "devflow.md").unlink()
+            self.assert_error()
+
+    def assert_error(self):
+        done = self.run_tool()
+        self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
+        lines = done.stdout.splitlines()
+        self.assertTrue(lines[0].startswith("error: "), done.stdout)
+        self.assertIn("## Verify", lines[0])
+        for line in lines:
+            self.assertFalse(line.startswith(("green", "red", "diff:")), done.stdout)
+
+    def test_it_reads_the_profile_from_a_linked_store(self):
+        store = self.tmp / "store"
+        command = self.fake(out="fine\n")
+        self.write(".claude/devflow.json", "{}", store)
+        self.write(".claude/devflow.md", self.profile(self.block(command)), store)
+        self.write("a.txt", "one\n")
+        self.repo.git("add", "-A")
+        self.repo.git("commit", "-q", "-m", "Base")
+        git_dir = Path(self.repo.git("rev-parse", "--absolute-git-dir")).resolve()
+        (git_dir / "devflow-store").write_text(str(store) + "\n", encoding="utf-8")
+        done = self.run_tool()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn(f"green: {command}", done.stdout)
+
+    def test_help_names_the_heading_and_the_exit_codes(self):
+        done = self.run_tool("--help")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("## Verify", done.stdout)
+        self.assertIn("Exit 0", done.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()
