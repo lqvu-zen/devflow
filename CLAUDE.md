@@ -38,7 +38,7 @@ The plugin is mostly prompts and config; the only real code is the Python in `ho
   - `tools/plan_runner.py`: runs the plan's steps on `develop`, one fresh headless session each, until a stop.
   - `tools/review_diff.py`: writes the change against HEAD, new files included and secrets left out, to a file under the git dir for the reviewer's brief (`add-feature` and `fix-bug` step 4).
   - `tools/session_extract.py`: shrinks recent sessions to text for `manage-project`'s process-escape review.
-  - `tools/eval_select.py`, `tools/eval_cost.py`, `tools/eval_summary.py`, `evals/micro/micro_test.py`: pick and record the eval cases a change reaches, split a run's cost by agent, print a run's table, and run one wording against a control (README, Skill evals).
+  - `tools/eval_select.py`, `tools/eval_cost.py`, `tools/eval_summary.py`, `evals/micro/micro_test.py`: pick, run within a budget and record the eval cases a change reaches, split a run's cost by agent, print a run's table, and run one wording against a control (README, Skill evals).
 - **`templates/`**: files `/devflow:setup` copies into a consumer project (profile, config, behaviour map, status file, plan, CI workflow, `CLAUDE.md` section, settings).
 
 ## Testing notes

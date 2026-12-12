@@ -2139,34 +2139,41 @@ RUN_EVALS_SECTIONS = {
         "`add-feature`'s \"Before you start, and where you stop\"",
         "check CI on HEAD first",
     ),
-    "## 3. Where the commands run": ("`wsl.exe -e bash -lc '<command>'`", "`wsl.exe wslpath -a", "TMPDIR=$HOME/ev"),
+    "## 3. Where the commands run": ("`wsl.exe -e bash -lc '<command>'`", "`wsl.exe wslpath -a",
+                                      "`tools/eval_select.py run` makes `$HOME/ev` and sets `TMPDIR` to it for each case"),
     "## 4. The frozen checkout": (
         "`$EVAL_DEVFLOW_CHECKOUT`, relative to the repo root",
         "`$HOME/devflow-eval`",
         "`git -C <checkout> checkout -q --detach <sha>`",
     ),
     "## 5. The cases": (
-        "--each --runs <N> --jobs <J>",
-        "a behaviour command ends `--max-cost-usd 25`; replace that value",
-        "append `--max-cost-usd <left>`. Never two.",
+        "`python3 tools/eval_select.py run`",
+        "`--budget <the step's first **Budget:** amount>`",
+        "`run --select [--release] …`",
+        "`run` sets each case's `--max-cost-usd` itself; pass none",
         "`--model sonnet`",
+        "`--judge-model` value",
     ),
     "## 6. The budget loop": (
-        "Start it only while `left`, rounded down to the cent, is at least 0.01 and at least `dearest`",
-        "so `--max-cost-usd 0` is never passed",
-        "`left` (the budget, from the step's first `**Budget:**` line)",
-        "When no new result folder appeared since the command started, stop the loop as for `Cost: not recorded`",
-        "Set its `--max-cost-usd` to `left`",
+        "`run` is the loop",
+        "It starts a case only while `left` is at least 0.01 and at least `dearest`, with `--max-cost-usd` set to `left`",
+        "`not run (budget)`",
+        "`not run (usage limit)`",
+        "`stop at <case>: <why>`",
+        "a `Usage limit:` line",
+        "`spent $<x> of $<budget>, left $<y>, dearest $<z>`",
         "`run_in_background: true`",
-        "Never run two at once",
-        "`python3 tools/eval_summary.py <that file>`",
-        "A `Usage limit:` line stops the loop",
+        "`timeout: 7200000`",
+        "Never run a second one at the same time",
+        "The shell tool ends a background run after 2 hours: report that cut-off, and resume nothing",
+        "A case's exit code (1 below the threshold, 2 for a partial run) never stops the loop by itself",
     ),
     "## 7. Record, and the commit": (
         "`python3 tools/eval_select.py record <every result file> --jobs <J> --step <N> --model <model> --claude-version <version from claude --version>`",
         "prints `row added to README.md` or `no row:`",
         "Check the row `record` added",
-        "a glob becomes one command per rerun case it covers",
+        "`python3 tools/eval_select.py run --reruns <every result file>",
+        "A rerun the budget doesn't reach is `rerun not run`",
         "Run no other rerun",
         "`add-feature`'s \"6. Commit and push\"",
         "the mode takes this yes and nothing else here",
@@ -2219,20 +2226,18 @@ class TestRunEvals(unittest.TestCase):
                 with self.subTest(heading=heading, words=words):
                     self.assertIn(words, section)
 
-    def test_the_cost_cap_it_replaces_is_the_one_select_prints(self):
-        spec = importlib.util.spec_from_file_location("devflow_eval_select_cap", EVAL_SELECT)
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[spec.name] = module
-        self.addCleanup(sys.modules.pop, spec.name, None)
-        spec.loader.exec_module(module)
-        behaviour = module.command_for("behaviour", "x", True, 2, 1)
-        trigger = module.command_for("trigger", "trigger-x", False, 2, 1)
-        self.assertTrue(behaviour.endswith(" --max-cost-usd 25"), behaviour)
-        self.assertNotIn("--max-cost-usd", trigger)
-        self.assertNotIn("--model", behaviour + trigger)
-        section = _section(RUN_EVALS, "## 5. The cases")
-        self.assertIn(behaviour.split("claude plugin eval", 1)[1].replace('"x"', '"<name>"').replace(
-            "--runs 2", "--runs <N>").replace("-j 1", "-j <J>"), section)
+    def test_the_run_flags_the_skill_names_are_the_scripts(self):
+        helped = subprocess.run([sys.executable, str(EVAL_SELECT), "run", "--help"],
+                                capture_output=True, text=True, encoding="utf-8").stdout
+        flags = ("--budget", "--select", "--release", "--runs", "--jobs", "--model",
+                 "--judge-model", "--claude", "--reruns")
+        text = "\n".join(_section(RUN_EVALS, heading) for heading in (
+            "## 5. The cases", "## 6. The budget loop", "## 7. Record, and the commit"))
+        named = [flag for flag in flags if re.search(re.escape(flag) + r"(?![\w-])", text)]
+        self.assertIn("--budget", named)
+        for flag in named:
+            with self.subTest(flag=flag):
+                self.assertIn(flag, helped)
 
     def test_the_limit_stop_reads_the_line_the_summary_prints(self):
         spec = importlib.util.spec_from_file_location("devflow_eval_summary_limit", EVAL_SUMMARY)
@@ -2244,7 +2249,7 @@ class TestRunEvals(unittest.TestCase):
         data = {"cases": [{"name": "c", "arms": {"with": [{"passed": False, "score": 0, "error": error}]}}]}
         lines = module.format_summary(data, "x.json")
         self.assertTrue(any(line.startswith(module.LIMIT_LINE) for line in lines), lines)
-        self.assertIn(f"A `{module.LIMIT_LINE.strip()}` line stops the loop", _section(RUN_EVALS, "## 6. The budget loop"))
+        self.assertIn(f"`Cost: not recorded`, or a `{module.LIMIT_LINE.strip()}` line; the cases after it print `not run (budget)`, or `not run (usage limit)`",_section(RUN_EVALS, "## 6. The budget loop"))
 
     def test_the_approval_clause_is_the_same_words_where_it_is_written(self):
         self.assertIn(APPROVAL_CLAUSE, _session_start().BUDGET_ACTION)

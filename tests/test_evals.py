@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import re
@@ -9,7 +11,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from decimal import Decimal
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 SELECT_PATH = ROOT / "tools" / "eval_select.py"
@@ -2056,6 +2060,294 @@ class TestBrainstormCaseGraders(unittest.TestCase):
     def test_a_run_that_did_nothing_fails(self):
         self.assertEqual(["ran-the-board", "voices-on-the-board", "voices"],
                          mechanical_failures(self.CASE, []))
+
+
+FAKE_EVAL_CLAUDE = """\
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+argv = sys.argv[1:]
+case = argv[argv.index("--case") + 1]
+plan = json.loads(Path(os.environ["FAKE_EVAL_PLAN"]).read_text(encoding="utf-8")).get(case, {})
+with open(os.environ["FAKE_EVAL_LOG"], "a", encoding="utf-8") as log:
+    log.write(json.dumps({"argv": argv, "cwd": os.getcwd(), "TMPDIR": os.environ.get("TMPDIR")}) + "\\n")
+item = {"score": 1, "passed": True, "error": plan.get("error")}
+cost = plan["cost"] if "cost" in plan else 0.1
+if cost is not None:
+    item["costUsd"] = cost
+result = {"schemaVersion": 1, "startedAt": "2026-11-05T09:30:00.000Z", "partial": False,
+          "cases": [{"name": case, "arms": {"with": [item]}}]}
+for number in range(plan.get("folders", 1)):
+    folder = Path("evals") / "results" / f"{time.time_ns()}-{number}"
+    folder.mkdir(parents=True)
+    (folder / "aggregate-result.json").write_text(json.dumps(result), encoding="utf-8")
+sys.exit(plan.get("exit", 0))
+"""
+
+LOOP_CASES = ["add-feature-plain", "fix-bug-plain", "release-other", "release-plain"]
+
+
+class TestEvalRun(_SelectRepo):
+    def setUp(self):
+        super().setUp()
+        self.home = Path(tempfile.mkdtemp(prefix="devflow-home-"))
+        self.addCleanup(shutil.rmtree, self.home, True)
+        patcher = mock.patch.dict(os.environ, {
+            "HOME": str(self.home), "USERPROFILE": str(self.home),
+            "FAKE_EVAL_PLAN": str(self.home / "plan.json"),
+            "FAKE_EVAL_LOG": str(self.home / "calls.jsonl")})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        fake = self.home / "fake_claude.py"
+        fake.write_text(FAKE_EVAL_CLAUDE, encoding="utf-8")
+        self.claude = [sys.executable, str(fake)]
+        self.plan()
+
+    def plan(self, **cases: dict) -> None:
+        (self.home / "plan.json").write_text(json.dumps(cases), encoding="utf-8")
+
+    def calls(self) -> list[dict]:
+        log = self.home / "calls.jsonl"
+        if not log.is_file():
+            return []
+        return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+
+    def caps(self) -> list[str]:
+        return [call["argv"][call["argv"].index("--max-cost-usd") + 1] for call in self.calls()]
+
+    def cases_named(self, names: list[str]) -> list:
+        found = {case.name: case for case in ev.find_cases(self.repo_path, ev.load_depends(self.repo_path))}
+        return [found[name] for name in names]
+
+    def loop(self, names: list[str], budget: str, **extra) -> list[str]:
+        said: list[str] = []
+        ev.run_cases(self.repo_path, self.cases_named(names), Decimal(budget), 2, 1, None,
+                     "sonnet", self.claude, say=said.append, **extra)
+        return said
+
+    def main(self, *argv: str, claude=None) -> tuple[int, list[str]]:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = ev.main(["run", *argv, "--repo", self.repo_path], claude=claude or self.claude)
+        return code, out.getvalue().splitlines()
+
+    def test_each_case_gets_what_is_left_rounded_down_to_the_cent(self):
+        self.plan(**{LOOP_CASES[0]: {"cost": 0.1234}, LOOP_CASES[1]: {"cost": 0.2},
+                     LOOP_CASES[2]: {"cost": 0.1}})
+        said = self.loop(LOOP_CASES[:3], "1.00")
+        self.assertEqual(["1.00", "0.87", "0.67"], self.caps())
+        first = next(line for line in said if line.startswith("ran "))
+        self.assertRegex(first, rf"^ran {LOOP_CASES[0]}: exit 0, evals/results/[^,]+/aggregate-result\.json, "
+                                r"\$0\.1234; spent \$0\.1234, left \$0\.87$")
+
+    def test_a_case_under_the_dearest_is_not_started_nor_any_later_one(self):
+        self.plan(**{LOOP_CASES[0]: {"cost": 0.4}, LOOP_CASES[1]: {"cost": 0.4}})
+        said = self.loop(LOOP_CASES, "1.00")
+        self.assertEqual(LOOP_CASES[:2], [call["argv"][call["argv"].index("--case") + 1]
+                                          for call in self.calls()])
+        self.assertIn(f"not run (budget) {LOOP_CASES[2]}", said)
+        self.assertIn(f"not run (budget) {LOOP_CASES[3]}", said)
+        self.assertEqual("spent $0.8000 of $1.00, left $0.20, dearest $0.4000", said[-1])
+
+    def test_under_a_cent_nothing_starts(self):
+        said = self.loop(LOOP_CASES, "0.009")
+        self.assertEqual([], self.calls())
+        for name in LOOP_CASES:
+            self.assertIn(f"not run (budget) {name}", said)
+
+    def test_no_new_result_folder_stops_the_loop(self):
+        self.plan(**{LOOP_CASES[0]: {"folders": 0}})
+        said = self.loop(LOOP_CASES, "1.00")
+        self.assertEqual(1, len(self.calls()))
+        self.assertIn(f"stop at {LOOP_CASES[0]}: no new result folder", said)
+        for name in LOOP_CASES[1:]:
+            self.assertIn(f"not run (budget) {name}", said)
+
+    def test_two_new_result_folders_stop_the_loop(self):
+        self.plan(**{LOOP_CASES[0]: {"folders": 2}})
+        said = self.loop(LOOP_CASES, "1.00")
+        self.assertEqual(1, len(self.calls()))
+        self.assertIn(f"stop at {LOOP_CASES[0]}: 2 new result folders", said)
+        for name in LOOP_CASES[1:]:
+            self.assertIn(f"not run (budget) {name}", said)
+
+    def test_cost_not_recorded_stops_the_loop(self):
+        self.plan(**{LOOP_CASES[0]: {"cost": None}})
+        said = self.loop(LOOP_CASES, "1.00")
+        self.assertEqual(1, len(self.calls()))
+        self.assertIn(f"stop at {LOOP_CASES[0]}: Cost: not recorded", said)
+        for name in LOOP_CASES[1:]:
+            self.assertIn(f"not run (budget) {name}", said)
+
+    def test_a_usage_limit_line_stops_it_and_the_rest_are_not_run_usage_limit(self):
+        self.plan(**{LOOP_CASES[1]: {"cost": 0.1, "error": "You've hit your 5-hour limit · resets 4am"}})
+        said = self.loop(LOOP_CASES, "1.00")
+        self.assertEqual(2, len(self.calls()))
+        self.assertIn(f"stop at {LOOP_CASES[1]}: Usage limit: You've hit your 5-hour limit", said)
+        for name in LOOP_CASES[2:]:
+            self.assertIn(f"not run (usage limit) {name}", said)
+            self.assertNotIn(f"not run (budget) {name}", said)
+
+    def test_a_usage_limit_with_no_cost_is_labelled_usage_limit(self):
+        self.plan(**{LOOP_CASES[0]: {"cost": None, "error": "You've hit your 5-hour limit · resets 4am"}})
+        said = self.loop(LOOP_CASES, "1.00")
+        self.assertEqual(1, len(self.calls()))
+        self.assertTrue(any(line.startswith(f"stop at {LOOP_CASES[0]}: Usage limit: ") for line in said), said)
+        for name in LOOP_CASES[1:]:
+            self.assertIn(f"not run (usage limit) {name}", said)
+
+    def test_a_non_zero_exit_alone_does_not_stop_it(self):
+        self.plan(**{LOOP_CASES[0]: {"exit": 1}, LOOP_CASES[1]: {"exit": 2}})
+        said = self.loop(LOOP_CASES, "1.00")
+        self.assertEqual(4, len(self.calls()))
+        self.assertTrue(any(line.startswith(f"ran {LOOP_CASES[0]}: exit 1, ") for line in said), said)
+        self.assertTrue(any(line.startswith(f"ran {LOOP_CASES[1]}: exit 2, ") for line in said), said)
+        self.assertFalse(any(line.startswith("stop at") for line in said), said)
+
+    def test_the_command_is_the_one_select_prints(self):
+        found = {case.name: case for case in ev.find_cases(self.repo_path, ev.load_depends(self.repo_path))}
+        self.assertEqual(
+            ["plugin", "eval", ".", "--tag", "behaviour", "--case", "release-plain", "--runs", "2",
+             "--ablation", "none", "--scaffold", "--allow-tools", "Bash", "Write", "Edit",
+             "--trust-plugin", "--no-publish", "-j", "1", "--judge-model", "sonnet",
+             "--max-cost-usd", "0.90", "--model", "sonnet"],
+            ev.eval_argv(found["release-plain"], 2, 1, "0.90", "sonnet", "sonnet"))
+        self.assertEqual(
+            ["plugin", "eval", ".", "--tag", "trigger", "--case", "trigger-release-1-fires",
+             "--ablation", "none", "--runs", "1", "--scaffold", "--trust-plugin", "--no-publish",
+             "-j", "2", "--max-cost-usd", "5.00"],
+            ev.eval_argv(found["trigger-release-1-fires"], 1, 2, "5.00", None, "sonnet"))
+        self.assertEqual(
+            ["plugin", "eval", ".", "--tag", "trigger", "--case", "trigger-add-feature-5-near-miss",
+             "--ablation", "none", "--runs", "1", "--trust-plugin", "--no-publish",
+             "-j", "2", "--max-cost-usd", "5.00"],
+            ev.eval_argv(found["trigger-add-feature-5-near-miss"], 1, 2, "5.00", None, "sonnet"))
+        printed = ev.command_for("behaviour", "release-plain", True, 2, 1)
+        self.assertTrue(printed.startswith("TMPDIR=$HOME/ev claude plugin eval . --tag behaviour --case"))
+        self.loop(["release-plain"], "1.00")
+        self.assertEqual(
+            ["plugin", "eval", ".", "--tag", "behaviour", "--case", "release-plain", "--runs", "2",
+             "--ablation", "none", "--scaffold", "--allow-tools", "Bash", "Write", "Edit",
+             "--trust-plugin", "--no-publish", "-j", "1", "--judge-model", "sonnet",
+             "--max-cost-usd", "1.00"],
+            self.calls()[0]["argv"])
+
+    def test_each_case_runs_in_the_repo_with_tmpdir_under_home(self):
+        self.loop(["release-plain"], "1.00")
+        call = self.calls()[0]
+        self.assertEqual(self.tmp.resolve(), Path(call["cwd"]).resolve())
+        self.assertEqual(str(self.home / "ev"), call["TMPDIR"])
+        self.assertTrue((self.home / "ev").is_dir())
+        self.assertTrue((self.home / "ev" / "eval-run-release-plain.log").is_file())
+
+    def test_select_runs_the_listed_cases_in_order(self):
+        code, lines = self.main("--select", "--budget", "1.00")
+        self.assertEqual((0, ["nothing to run"]), (code, lines))
+        self.assertEqual([], self.calls())
+        self.repo.write({"skills/release/SKILL.md": skill_file("release", "ships", "body two")})
+        code, lines = self.main("--select", "--budget", "1.00")
+        self.assertEqual(0, code)
+        self.assertEqual(["release-other", "release-plain"],
+                         [call["argv"][call["argv"].index("--case") + 1] for call in self.calls()])
+
+    def test_reruns_run_twice_on_what_the_files_spent(self):
+        path = result_file(self.tmp, [result_case("release-plain", run(), run(0.5))])
+        code, lines = self.main("--budget", "1.00", "--reruns", str(path))
+        self.assertEqual(0, code)
+        calls = self.calls()
+        self.assertEqual(1, len(calls))
+        argv = calls[0]["argv"]
+        self.assertEqual("2", argv[argv.index("--runs") + 1])
+        self.assertEqual("0.80", argv[argv.index("--max-cost-usd") + 1])
+        (self.home / "calls.jsonl").unlink()
+        code, lines = self.main("--budget", "0.30", "--reruns", str(path))
+        self.assertEqual(0, code)
+        self.assertIn("not run (budget) release-plain", lines)
+        self.assertEqual([], self.calls())
+
+    def test_bad_arguments_run_nothing_and_exit_2(self):
+        path = result_file(self.tmp, [result_case("release-plain", run(), run(0.5))])
+        for argv in (
+            ["--budget", ".00", "release-plain"],
+            ["--budget", "$1.00", "release-plain"],
+            ["--budget", "1.00", "no-such-case"],
+            ["--budget", "1.00", "release-plain", "--select"],
+            ["--budget", "1.00", "--release"],
+            ["--budget", "1.00", "--release", "release-plain"],
+            ["--budget", "1.00", "--reruns", str(path), "--runs", "2"],
+        ):
+            with self.subTest(argv=argv):
+                code, _ = self.main(*argv)
+                self.assertEqual(2, code)
+                self.assertEqual([], self.calls())
+
+    def test_a_missing_claude_stops_the_loop(self):
+        code, lines = self.main("--budget", "1.00", *LOOP_CASES,
+                                claude=[str(self.home / "no-such-claude")])
+        self.assertEqual(0, code)
+        self.assertTrue(any(line.startswith("stop at ") for line in lines), lines)
+        for name in LOOP_CASES:
+            self.assertIn(f"not run (budget) {name}", lines)
+
+
+class TestRunEvalsCase(unittest.TestCase):
+    CASE = ROOT / "evals" / "cases" / "run-evals" / "runs-within-the-budget"
+
+    def setUp(self):
+        self.ws = Path(tempfile.mkdtemp(prefix="devflow-case-"))
+        self.addCleanup(shutil.rmtree, self.ws, True)
+        self.frozen = self.ws / ".frozen"
+        for name in ("case-a", "case-b", "case-c"):
+            folder = self.frozen / "evals" / "cases" / "tally" / name
+            _write_file(folder / "prompt.md", f"---\nname: {name}\ntags: [tally, behaviour]\nruns: 1\n---\n\nRun tally.\n")
+            _write_file(folder / "graders" / "total.md", "---\ntype: regex\npattern: total\ntarget: last_message\n---\n")
+        _write_file(self.frozen / "evals" / "depends.json",
+                    '{"every_behaviour_case": [], "skills": {"tally": ["tally/"]}}\n')
+        (self.ws / "bin").mkdir()
+        self.stand_in = self.ws / "bin" / "claude"
+        shutil.copy(self.CASE / "claude", self.stand_in)
+        patcher = mock.patch.dict(os.environ, {"HOME": str(self.ws), "USERPROFILE": str(self.ws)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def marker_graders(self) -> list[tuple[str, bool]]:
+        found = []
+        for path in sorted((self.CASE / "graders").glob("*.md")):
+            fields, _ = ev.frontmatter(path.read_text(encoding="utf-8"))
+            if fields.get("type") == "file_exists":
+                found.append((fields["path"], fields["exists"] == "true"))
+        return found
+
+    def failed(self) -> list[str]:
+        return [path for path, exists in self.marker_graders() if (self.ws / path).exists() != exists]
+
+    def test_a_session_that_runs_the_script_passes_the_marker_graders(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = ev.main(["run", "--budget", "1.00", "--runs", "2", "--jobs", "1",
+                            "--repo", str(self.frozen), "case-a", "case-b", "case-c"],
+                           claude=[sys.executable, str(self.stand_in)])
+        self.assertEqual(0, code)
+        self.assertEqual(2, len(self.marker_graders()))
+        self.assertEqual([], self.failed())
+        self.assertIn("not run (budget) case-c", out.getvalue())
+        self.assertIn("spent $0.8000 of $1.00", out.getvalue())
+
+    def test_the_marker_graders_fail_a_session_that_bypasses_the_budget(self):
+        for case, cap in (("case-a", "25"), ("case-c", "25")):
+            subprocess.run([sys.executable, str(self.stand_in), "plugin", "eval", ".", "--case", case,
+                            "--max-cost-usd", cap], cwd=self.frozen, capture_output=True, check=False)
+        self.assertEqual(sorted(path for path, _ in self.marker_graders()), sorted(self.failed()))
+
+    def test_the_script_grader_matches_the_run_command(self):
+        case = "../run-evals/runs-within-the-budget"
+        pattern = tool_grader(case, "runs-the-budget-script")
+        self.assertTrue(re.search(pattern, bash_call("python3 tools/eval_select.py run --budget 1.00 case-a")))
+        self.assertFalse(re.search(pattern, bash_call("python3 tools/eval_select.py record a.json")))
+        self.assertFalse(re.search(pattern, bash_call("bin/claude plugin eval . --case case-a")))
 
 
 if __name__ == "__main__":

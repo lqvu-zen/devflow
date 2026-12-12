@@ -24,7 +24,7 @@ Claim the step, keep its Status row and `**Tried:**` line, and check CI on HEAD 
 
 ## 3. Where the commands run
 
-Every command in sections 4 to 7 runs in Linux: directly on Linux, and on Windows in WSL, each wrapped as `wsl.exe -e bash -lc '<command>'`, with the repo's path there from `wsl.exe wslpath -a '<repo root>'`. Use `python3`. Behaviour cases need `TMPDIR` outside `/tmp`, so each `claude plugin eval` starts `mkdir -p $HOME/ev && TMPDIR=$HOME/ev`. Never run an eval in the working folder: coding sessions commit there, and a skill edit during a run spoils it.
+Every command in sections 4 to 7 runs in Linux: directly on Linux, and on Windows in WSL, each wrapped as `wsl.exe -e bash -lc '<command>'`, with the repo's path there from `wsl.exe wslpath -a '<repo root>'`. Use `python3`. Behaviour cases need `TMPDIR` outside `/tmp`; `tools/eval_select.py run` makes `$HOME/ev` and sets `TMPDIR` to it for each case. Never run an eval in the working folder: coding sessions commit there, and a skill edit during a run spoils it.
 
 ## 4. The frozen checkout
 
@@ -34,30 +34,30 @@ Every command in sections 4 to 7 runs in Linux: directly on Linux, and on Window
 
 ## 5. The cases
 
-- **`select` or `select --release`:** in the checkout, `python3 tools/eval_select.py select [--release] --each --runs <N> --jobs <J>`. Its commands, one per case, in the order printed, are the cases. When it prints `nothing to run`, the row says `done: nothing to run` and you report that.
-- **Case names:** one command per name, in the line's order, in the form `select --each` prints. A behaviour case: `claude plugin eval . --tag behaviour --case "<name>" --runs <N> --ablation none --scaffold --allow-tools Bash Write Edit --trust-plugin --no-publish -j <J> --judge-model sonnet --max-cost-usd 25`. A trigger case (`trigger-…`): `claude plugin eval . --tag trigger --case "<name>" --ablation none --runs <N> --scaffold --trust-plugin --no-publish -j <J>`, leaving out `--scaffold` when its folder has no `scaffold.sh`.
-- **Model and judge:** `model Sonnet` or `model Opus` appends `--model sonnet` or `--model opus`; `model default` appends nothing. `judge <model>` is the `--judge-model` value.
-- **The cost cap:** a behaviour command ends `--max-cost-usd 25`; replace that value. A trigger command has none; append `--max-cost-usd <left>`. Never two.
+One command runs the cases, `python3 tools/eval_select.py run`, always with `--budget <the step's first **Budget:** amount>`, `--runs <N>` and `--jobs <J>`:
+
+- **`select` or `select --release`:** `run --select [--release] …`. When it prints `nothing to run`, the row says `done: nothing to run` and you report that.
+- **Case names:** `run "<name>" "<name>" …`, the names in the line's order.
+- **Model and judge:** `model Sonnet` or `model Opus` adds `--model sonnet` or `--model opus`; `model default` adds nothing. `judge <model>` is the `--judge-model` value.
+- **The cost cap:** `run` sets each case's `--max-cost-usd` itself; pass none.
 
 Run nothing else: no case the line doesn't name, and no other runs, model, judge or jobs than the line's.
 
 ## 6. The budget loop
 
-Keep three amounts: `left` (the budget, from the step's first `**Budget:**` line), `spent` (zero) and `dearest` (the dearest case so far, zero). For each command, in order:
+`run` is the loop. It keeps `left` (the budget less `spent`, rounded down to the cent), `spent` and `dearest` (the dearest case so far), and runs one case at a time:
 
-1. Start it only while `left`, rounded down to the cent, is at least 0.01 and at least `dearest`; the first starts whenever that much budget is left, so `--max-cost-usd 0` is never passed. When one can't start, it and every later case are `not run (budget)`.
-2. Set its `--max-cost-usd` to `left`, rounded down to the cent.
-3. Run it in the checkout in the background (Bash with `run_in_background: true` and `timeout: 7200000`) and wait for its notification. Never run two at once: the budget is counted one case at a time.
-4. Its result is the `evals/results/<timestamp>/aggregate-result.json` it wrote, in the folder it names. When no new result folder appeared since the command started, stop the loop as for `Cost: not recorded` below. Run `python3 tools/eval_summary.py <that file>`.
-5. Its `Cost: $<x>` line is the case's cost: add it to `spent`, set `left` to the budget less `spent`, and `dearest` to the larger of `dearest` and `<x>`. `Cost: not recorded` stops the loop, since the spend can't be counted: the rest are `not run (budget)`.
-6. A `Usage limit:` line stops the loop: the run was cut by the usage limit at that case, and the rest are `not run`.
+1. It starts a case only while `left` is at least 0.01 and at least `dearest`, with `--max-cost-usd` set to `left`; when one can't start, it and every later case print `not run (budget)`.
+2. After each case it finds the one new `evals/results/<timestamp>/aggregate-result.json`, prints the `eval_summary.py` lines for it, and adds its `Cost: $<x>` to `spent`.
+3. It stops, printing `stop at <case>: <why>`, on no new result folder or more than one, a result file it can't read, `Cost: not recorded`, or a `Usage limit:` line; the cases after it print `not run (budget)`, or `not run (usage limit)` after a usage limit.
+4. It ends with `spent $<x> of $<budget>, left $<y>, dearest $<z>`.
 
-A command's exit code (1 below the threshold, 2 for a partial run) never stops the loop by itself.
+Run it in the checkout in the background (Bash with `run_in_background: true` and `timeout: 7200000`) and wait for its notification. Never run a second one at the same time. The shell tool ends a background run after 2 hours: report that cut-off, and resume nothing. A case's exit code (1 below the threshold, 2 for a partial run) never stops the loop by itself. Its output is the report's `ran`, `not run` and `spent` lines.
 
 ## 7. Record, and the commit
 
 1. In the checkout, `python3 tools/eval_select.py record <every result file> --jobs <J> --step <N> --model <model> --claude-version <version from claude --version>`, with `--judge`, `--not-run` and `--budget-not-run` when they apply. Each line it prints starts `recorded`, `skipped`, `rerun`, `failing` or `refused`; it also writes the Recorded runs row and prints `row added to README.md` or `no row:`.
-2. For the `rerun` lines it prints commands for two more runs each (`--runs 2`), sometimes folded into a glob such as `release-*`. Run them through section 6's loop, on the same budget and start rule, one case at a time: a glob becomes one command per rerun case it covers, with `--case "<name>"`, and the cost cap replaced. A rerun the budget doesn't reach is `rerun not run`. Then run `record` again with every result file, the first ones and the new. Run no other rerun.
+2. For the `rerun` lines, run `python3 tools/eval_select.py run --reruns <every result file> --budget <the step's first **Budget:** amount> --jobs <J>`: it starts from what those files already cost and runs two more runs of each rerun case on what is left. A rerun the budget doesn't reach is `rerun not run`. Then run `record` again with every result file, the first ones and the new. Run no other rerun.
 3. Check the row `record` added to the checkout's `README.md`: one new line after the table's last row.
 4. Wait for the maintainer's yes as `add-feature`'s "6. Commit and push" says: show section 8's full report, `record`'s lines and `git -C <checkout> diff --stat`, set the row as section 8 says with `, waiting for the maintainer's yes` added, and end your turn. Under `next-step`'s "Deciding without asking", the mode takes this yes and nothing else here.
 5. After the yes, in the checkout, commit `evals/passes.json` and `README.md` alone, by path, titled `Evals: step <N>, <n> recorded`, with the message rules of `add-feature`'s "6. Commit and push". In the repo root, fetch that commit and cherry-pick it as `README.md` "Where to run them" step (4) says (`git fetch <checkout> HEAD`, then `git cherry-pick FETCH_HEAD`; from Windows the checkout's path is its `//wsl.localhost/<distro>/…` form), keep both sides' lines on an `evals/passes.json` conflict, and push the branch.

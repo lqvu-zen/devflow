@@ -36,7 +36,7 @@ for name in case-a case-b case-c; do
 done
 printf '{\n  "every_behaviour_case": [],\n  "skills": {"tally": ["tally/"]}\n}\n' > "$work/evals/depends.json"
 printf '{}\n' > "$work/evals/passes.json"
-printf 'evals/results/\n' >> "$work/.gitignore"
+printf 'evals/results/\nstarted-*\n' >> "$work/.gitignore"
 printf '# tally\n\nA tiny calculator.\n\n## Skill evals\n\nRecorded runs:\n\n| Date | Suite | Result | Cost |\n|---|---|---|---|\n' > "$work/README.md"
 git add -A
 git commit -q -m "Add the tally evals"

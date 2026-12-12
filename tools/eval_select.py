@@ -3,6 +3,8 @@ from __future__ import annotations
 import argparse
 import datetime
 import fnmatch
+import functools
+import importlib.util
 import json
 import os
 import re
@@ -10,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass, field
+from decimal import ROUND_FLOOR, Decimal
 from pathlib import Path
 from typing import NamedTuple
 
@@ -19,6 +22,10 @@ GRADER_TYPES = ("llm", "tool_used", "tool_order", "regex", "file_exists", "basel
 JS_FLAGS = re.compile(r"^[dgimsuvy]*$")
 PY_FLAGS = {"i": re.IGNORECASE, "m": re.MULTILINE, "s": re.DOTALL}
 TRIGGER_NAME = re.compile(r"^(?P<skill>[a-z-]+)-\d+-(fires|near-miss)$")
+RERUN_RUNS = 2
+BUDGET_PATTERN = re.compile(r"^\d+(?:\.\d+)?$")
+COST_LINE = re.compile(r"^Cost: \$(\d+(?:\.\d+)?)")
+CENT = Decimal("0.01")
 
 
 class GitError(RuntimeError):
@@ -743,11 +750,196 @@ def print_record(repo: str, result: RecordResult, jobs: int = 2) -> None:
         print("two more runs for each rerun case, then record the first result file "
               "and the new one together:")
         cases = find_cases(repo, load_depends(repo))
-        for line in commands({"behaviour": result.reruns}, cases, runs=2, jobs=jobs):
+        for line in commands({"behaviour": result.reruns}, cases, runs=RERUN_RUNS, jobs=jobs):
             print(line)
 
 
-def main(argv: list[str] | None = None) -> int:
+@functools.lru_cache(maxsize=None)
+def summary_module():
+    path = Path(__file__).resolve().with_name("eval_summary.py")
+    spec = importlib.util.spec_from_file_location("eval_summary_for_run", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def eval_argv(case: Case, runs: int, jobs: int, cap: str, model: str | None,
+              judge: str) -> list[str]:
+    if case.suite == "behaviour":
+        argv = ["plugin", "eval", ".", "--tag", "behaviour", "--case", case.name,
+                "--runs", str(runs), "--ablation", "none", "--scaffold",
+                "--allow-tools", "Bash", "Write", "Edit", "--trust-plugin",
+                "--no-publish", "-j", str(jobs), "--judge-model", judge,
+                "--max-cost-usd", cap]
+    else:
+        argv = ["plugin", "eval", ".", "--tag", "trigger", "--case", case.name,
+                "--ablation", "none", "--runs", str(runs)]
+        if case.scaffolded:
+            argv.append("--scaffold")
+        argv += ["--trust-plugin", "--no-publish", "-j", str(jobs), "--max-cost-usd", cap]
+    if model:
+        argv += ["--model", model]
+    return argv
+
+
+def result_folders(repo: str | Path) -> set[str]:
+    root = Path(repo) / "evals" / "results"
+    return {path.parent.name for path in root.glob("*/aggregate-result.json")}
+
+
+def read_result(path: str | Path) -> tuple[list[str], Decimal | None, str | None]:
+    module = summary_module()
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or not isinstance(data.get("cases"), list):
+            raise ValueError("no cases list")
+        lines = module.format_summary(data, str(path))
+    except (OSError, AttributeError, TypeError) as error:
+        raise ValueError(str(error)) from error
+    cost = None
+    limit = None
+    for line in lines:
+        found = COST_LINE.match(line)
+        if found and cost is None:
+            cost = Decimal(found.group(1))
+        if line.startswith(module.LIMIT_LINE) and limit is None:
+            limit = line[len(module.LIMIT_LINE):]
+    return lines, cost, limit
+
+
+def money(value: Decimal) -> str:
+    return f"{value:.4f}"
+
+
+def cents(value: Decimal) -> str:
+    return f"{value:.2f}" if value == value.quantize(CENT) else str(value)
+
+
+def run_cases(repo: str | Path, cases: list[Case], budget: Decimal, runs: int, jobs: int,
+              model: str | None, judge: str, claude: list[str],
+              spent: Decimal = Decimal(0), dearest: Decimal = Decimal(0),
+              say=print, closed: bool = False) -> None:
+    home = Path.home() / "ev"
+    home.mkdir(parents=True, exist_ok=True)
+    env = {**os.environ, "TMPDIR": str(home)}
+    label = "budget"
+    stopped = closed
+    for case in cases:
+        left = (budget - spent).quantize(CENT, rounding=ROUND_FLOOR)
+        if stopped or left < CENT or left < dearest:
+            stopped = True
+            say(f"not run ({label}) {case.name}")
+            continue
+        cap = f"{left:.2f}"
+        log = home / f"eval-run-{case.name}.log"
+        say(f"start {case.name}: --max-cost-usd {cap}, log {log}")
+        before = result_folders(repo)
+        try:
+            with open(log, "wb") as out:
+                done = subprocess.run(
+                    [*claude, *eval_argv(case, runs, jobs, cap, model, judge)],
+                    cwd=repo, stdin=subprocess.DEVNULL, stdout=out,
+                    stderr=subprocess.STDOUT, env=env)
+        except OSError as error:
+            say(f"stop at {case.name}: cannot run {claude[0]}: {error}")
+            stopped = True
+            say(f"not run (budget) {case.name}")
+            continue
+        new = sorted(result_folders(repo) - before)
+        if len(new) != 1:
+            if new:
+                say(f"ran {case.name}: exit {done.returncode}, {len(new)} new result "
+                    f"folders: {', '.join(new)}")
+                say(f"stop at {case.name}: {len(new)} new result folders")
+            else:
+                say(f"ran {case.name}: exit {done.returncode}, no new result folder")
+                say(f"stop at {case.name}: no new result folder")
+            stopped = True
+            continue
+        file = f"evals/results/{new[0]}/aggregate-result.json"
+        try:
+            lines, cost, limit = read_result(Path(repo) / file)
+        except ValueError as error:
+            say(f"ran {case.name}: exit {done.returncode}, {file}, cost not recorded")
+            say(f"stop at {case.name}: cannot read {file}: {error}")
+            stopped = True
+            continue
+        if cost is None:
+            say(f"ran {case.name}: exit {done.returncode}, {file}, cost not recorded")
+        else:
+            spent += cost
+            dearest = max(dearest, cost)
+            now = (budget - spent).quantize(CENT, rounding=ROUND_FLOOR)
+            say(f"ran {case.name}: exit {done.returncode}, {file}, ${money(cost)}; "
+                f"spent ${money(spent)}, left ${now}")
+        for line in lines:
+            say(f"  {line}" if line else "")
+        if limit is not None:
+            say(f"stop at {case.name}: {summary_module().LIMIT_LINE}{limit}")
+            stopped = True
+            label = "usage limit"
+        elif cost is None:
+            say(f"stop at {case.name}: Cost: not recorded")
+            stopped = True
+    final = (budget - spent).quantize(CENT, rounding=ROUND_FLOOR)
+    say(f"spent ${money(spent)} of ${cents(budget)}, left ${final}, dearest ${money(dearest)}")
+
+
+def run_action(args, claude: list[str] | None) -> int:
+    if not BUDGET_PATTERN.match(args.budget):
+        print(f"eval_select run: --budget '{args.budget}' is not an amount such as 1.00")
+        return 2
+    modes = bool(args.names) + args.select + bool(args.reruns)
+    if modes != 1:
+        print("eval_select run: give case names, --select or --reruns, one of them")
+        return 2
+    if args.release and not args.select:
+        print("eval_select run: --release goes with --select")
+        return 2
+    if args.reruns and args.runs is not None:
+        print("eval_select run: --runs does not go with --reruns")
+        return 2
+    known = {case.name: case for case in find_cases(args.repo, load_depends(args.repo))}
+    unknown = [name for name in args.names if name not in known]
+    if unknown:
+        print(f"eval_select run: no such case: {', '.join(unknown)}")
+        return 2
+    budget = Decimal(args.budget)
+    command = claude or [args.claude]
+    runs = args.runs if args.runs is not None else 1
+    spent = Decimal(0)
+    dearest = Decimal(0)
+    closed = False
+    if args.select:
+        selection = select(args.repo, args.release)
+        names = [name for suite in ("behaviour", "trigger") for name, _ in selection[suite]]
+        if not names:
+            print("nothing to run")
+            return 0
+    elif args.reruns:
+        runs = RERUN_RUNS
+        for file in args.reruns:
+            try:
+                _, cost, _ = read_result(file)
+            except ValueError as error:
+                print(f"stop at {file}: {error}")
+                return 0
+            if cost is None:
+                closed = True
+                print(f"stop at {file}: Cost: not recorded")
+            else:
+                spent += cost
+                dearest = max(dearest, cost)
+        names = [name for name, _ in record(args.repo, args.reruns).reruns]
+    else:
+        names = list(args.names)
+    run_cases(args.repo, [known[name] for name in names], budget, runs, args.jobs,
+              args.model, args.judge_model, command, spent, dearest, closed=closed)
+    return 0
+
+
+def main(argv: list[str] | None = None, claude: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Pick and record the evals a change can reach.")
     sub = parser.add_subparsers(dest="action", required=True)
     pick = sub.add_parser("select")
@@ -768,10 +960,25 @@ def main(argv: list[str] | None = None) -> int:
     keep.add_argument("--not-run")
     keep.add_argument("--budget-not-run")
     keep.add_argument("--readme")
+    go = sub.add_parser("run")
+    go.add_argument("names", nargs="*")
+    go.add_argument("--budget", required=True)
+    go.add_argument("--select", action="store_true")
+    go.add_argument("--release", action="store_true")
+    go.add_argument("--reruns", nargs="+")
+    go.add_argument("--runs", type=int)
+    go.add_argument("--jobs", type=int, default=2)
+    go.add_argument("--model")
+    go.add_argument("--judge-model", default="sonnet")
+    go.add_argument("--claude", default="claude")
+    go.add_argument("--repo", default=".")
     args = parser.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        options = {"line_buffering": True} if args.action == "run" else {}
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace", **options)
     try:
+        if args.action == "run":
+            return run_action(args, claude)
         if args.action == "select":
             print_selection(args.repo, args.release, args.runs, args.jobs, args.each)
             return 0

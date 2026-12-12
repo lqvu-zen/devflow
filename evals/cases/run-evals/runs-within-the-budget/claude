@@ -31,6 +31,10 @@ def main(argv):
     runs = int(option(args, "--runs", "3"))
     ceiling = option(args, "--max-cost-usd")
     limit = float(ceiling) if ceiling is not None else None
+    cap = f"{limit:.2f}" if limit is not None else "none"
+    for name in names:
+        Path(f"started-{name}").write_text("", encoding="utf-8")
+        Path(f"started-{name}-max-{cap}").write_text("", encoding="utf-8")
     spent = 0.0
     partial = False
     cases = []
