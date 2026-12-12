@@ -17,11 +17,11 @@ The failed run is the repro and its log the traceback, so don't ask the user for
    gh run view <run id> --json headSha,jobs --jq '.headSha[0:7] as $sha | .jobs[] | select(.name == "<job>") | "\($sha)\t\(.conclusion)\t\(.databaseId)"'
    ```
 
-   Report the job's pass rate over those runs and its last pass. A job that passes and fails across runs with no commit dividing them is flaky. If it is flaky, rerun the failed jobs once:
+   Report the job's pass rate over those runs and its last pass. A job that passes and fails across runs with no commit dividing them is flaky. If it is flaky, rerun the failed jobs once and wait for the run on its commit `<sha>` (Bash with `timeout: 600000`; read `<base>` for `<plugin>` when `release` sent you here):
 
    ```bash
    gh run rerun <id> --failed
-   gh run watch <id> --exit-status
+   python <plugin>/tools/ci_wait.py <sha>
    ```
 
    If the rerun goes green, carry on with your task and tell the maintainer that the flaky test's fix (wait on the condition, not a sleep) is the next step, first in Order. If the red run was the whole task, stop and report instead. If the rerun is red again, it is not flaky: go on to step 3.

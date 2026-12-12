@@ -3176,6 +3176,38 @@ class TestStepCommand(unittest.TestCase):
                 self.assertTrue(any(line.startswith(start) for line in lines), lines)
 
 
+CI_WAIT_TOOL = ROOT / "tools" / "ci_wait.py"
+CI_WAIT = "wait for CI on the pushed commit with `python <plugin>/tools/ci_wait.py` (Bash with `timeout: 600000`)"
+CI_WAIT_FIRST = "wait for it as step 6 does before you build on it"
+CI_WAIT_RELEASE = "`python <base>/tools/ci_wait.py`"
+CI_WAIT_RERUN = "python <plugin>/tools/ci_wait.py <sha>"
+
+
+class TestCiWait(unittest.TestCase):
+    def test_the_commit_step_waits_with_the_script_in_the_same_words(self):
+        for skill in (ADD_FEATURE, FIX_BUG):
+            with self.subTest(skill.parent.name):
+                self.assertIn(CI_WAIT, _subsection(skill, "### 6."))
+                self.assertEqual(skill.read_text(encoding="utf-8").count(CI_WAIT), 1)
+
+    def test_ci_first_waits_as_step_6_does_so_the_timeout_is_stated_once(self):
+        self.assertIn(CI_WAIT_FIRST, _paragraph(ADD_FEATURE, "**Check CI on HEAD first**"))
+
+    def test_release_waits_with_the_script_twice(self):
+        self.assertEqual(_reattached_text(RELEASE).count(CI_WAIT_RELEASE), 2)
+
+    def test_a_flaky_rerun_waits_with_the_script_on_its_commit(self):
+        self.assertIn(CI_WAIT_RERUN, RED_CI.read_text(encoding="utf-8"))
+
+    def test_no_skill_watches_a_run_by_id(self):
+        for path in _skill_mds() + [RED_CI]:
+            with self.subTest(path.relative_to(ROOT).as_posix()):
+                self.assertNotIn("gh run watch", path.read_text(encoding="utf-8"))
+
+    def test_the_script_exists(self):
+        self.assertTrue(CI_WAIT_TOOL.is_file())
+
+
 LOCAL_ONLY_LEAD_IN = "**Local-only mode.**"
 LOCAL_ONLY_RULE = (
     "**Local-only mode.** After a session-start `Store:` line, the profile, the behaviour map, the status file, "

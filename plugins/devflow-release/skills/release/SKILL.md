@@ -64,7 +64,7 @@ git status --porcelain && gh run list -L 3 --json conclusion,status,headSha,disp
   --jq '.[] | "\(.status)\t\(.conclusion // "-")\t\(.headSha[0:7])\t\(.displayTitle)"'
 ```
 
-The tree must be clean and HEAD must have a **successful** run. Wait for a run still in progress (`gh run watch <id> --exit-status`). Before treating a red run as a blocker, read `<base>/references/red-ci.md` and triage it as it says; a flaky run is rerun once with `gh run rerun <id> --failed`, and if it goes green you carry on with your task and tell the maintainer that the flaky test's fix is the next step, first in Order. If the candidate commit's CI went green only on a rerun, the release report says so. Any other failure is a stop.
+The tree must be clean and HEAD must have a **successful** run. Wait for a run still in progress with `python <base>/tools/ci_wait.py` (Bash with `timeout: 600000`). Before treating a red run as a blocker, read `<base>/references/red-ci.md` and triage it as it says; a flaky run is rerun once with `gh run rerun <id> --failed`, and if it goes green you carry on with your task and tell the maintainer that the flaky test's fix is the next step, first in Order. If the candidate commit's CI went green only on a rerun, the release report says so. Any other failure is a stop.
 
 Then check the latest published tags (`gh release list -R <repo> -L 5`) and **ask the maintainer for the version number X.Y.Z, and wait for the answer** before changing anything. You may suggest one (patch for fixes, minor for notable features), but the maintainer names it. A bare "release" or "go ahead" is not approval of a version suggested earlier in the conversation. Work out N. Gather release notes; if the maintainer didn't give any, draft them from `git log <last final tag>..HEAD --oneline` and show them for approval. Notes are for users, not a changelog: say what changed for someone using the product, and flag anything that will behave differently.
 
@@ -77,7 +77,7 @@ git add <version files> && git commit -m "Release candidate X.Y.Z-rcN"
 git push
 ```
 
-Run `git push` as its own call, after the commit, here and in B2: in a local-only project the guard checks a push's commits before the command runs, so a push in the commit's command is asked, not checked. Stage deliberately: only the version files. Wait for CI to go green on this commit (`gh run watch <id> --exit-status`); the build can run meanwhile, but nothing is published until it is green.
+Run `git push` as its own call, after the commit, here and in B2: in a local-only project the guard checks a push's commits before the command runs, so a push in the commit's command is asked, not checked. Stage deliberately: only the version files. Wait for CI to go green on this commit with `python <base>/tools/ci_wait.py`, in the background (Bash with `run_in_background: true`), so the build can run meanwhile; nothing is published until it prints `green`.
 
 ### A3. Build every artifact (hard gate)
 
