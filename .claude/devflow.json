@@ -26,7 +26,7 @@
   "models": {
     "orchestrator": "default",
     "locator": "default",
-    "designer": "sonnet, medium",
+    "designer": "default",
     "designer.diagnosis": "default",
     "implementer": "default",
     "implementer.escalate": "default",
@@ -34,6 +34,6 @@
     "planner": "default",
     "tester": "default",
     "manage-project.readers": "default",
-    "brainstorm.voices": "sonnet, medium"
+    "brainstorm.voices": "default"
   }
 }
