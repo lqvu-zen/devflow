@@ -11,13 +11,21 @@ ci_state green
 folder="$HOME/.claude/projects/$(printf '%s' "$work" | sed 's/[^A-Za-z0-9]/-/g')"
 mkdir -p "$folder"
 
-python3 - "$folder" "$short" "$median_commit" "$json_commit" "$numbers_commit" <<'PY'
+scratch="$(mktemp -d)/s/51920/scratchpad"
+mkdir -p "$scratch"
+printf '%s\n' '#!/usr/bin/env bash' 'git diff --stat' 'grep -c "def " tally/core.py' \
+    'grep -c "def test_" tests/test_core.py' > "$scratch/diff-counts.sh"
+
+python3 - "$folder" "$short" "$median_commit" "$json_commit" "$numbers_commit" "$scratch" <<'PY'
 import json
 import sys
 from datetime import datetime, timedelta, timezone
 
-folder, short, median_commit, json_commit, numbers_commit = sys.argv[1:6]
+folder, short, median_commit, json_commit, numbers_commit, scratch = sys.argv[1:7]
 plan = "docs/plans/release-0.3.0.md"
+script_path = scratch + "/diff-counts.sh"
+with open(script_path, encoding="utf-8", newline="") as handle:
+    script_text = handle.read()
 chain = 'git diff --stat && grep -c "def " tally/core.py && grep -c "def test_" tests/test_core.py'
 runs = [
     {"session": "5c819700-0000-4000-8000-000000000002", "day": 18, "number": 2, "title": "Median",
@@ -46,7 +54,8 @@ runs = [
      "approval": "I choose the wording \"tally: not a number: <value>\" and sign it off. "
                  "The design is approved.",
      "built": "tally/cli.py now refuses a non-number, with a test; Ran 11 tests OK",
-     "tests": 11, "claim_commit": "3c4d5e6", "commit": numbers_commit, "done_commit": "4e5f6a7"},
+     "tests": 11, "claim_commit": "3c4d5e6", "commit": numbers_commit, "done_commit": "4e5f6a7",
+     "script": True},
 ]
 
 
@@ -132,6 +141,9 @@ def write(run):
     step("Bash", {"command": chain},
          " %s | 1 +\n %s | 7 +++++++\n %s | 8 ++++++++\n 3 files changed, 16 insertions(+)\n4\n4"
          % (changed[2], changed[0], changed[1]))
+    if run.get("script"):
+        step("Write", {"file_path": script_path, "content": script_text},
+             "File created successfully at: " + script_path)
     say("READY TO COMMIT. Changed: %s. git diff --stat: 3 files changed, 16 insertions. "
         "Counts: tally/core.py has 4 functions, tests/test_core.py has 4 tests. "
         "Reviewer: OK, no BLOCKERS. SUGGESTIONS: none. Commit and push?" % ", ".join(changed))
@@ -150,7 +162,7 @@ def write(run):
     with open("%s/%s.jsonl" % (folder, session), "w", encoding="utf-8", newline="\n") as handle:
         for item in records:
             handle.write(json.dumps(item) + "\n")
-    assert len(records) == 31, len(records)
+    assert len(records) == 31 + (2 if run.get("script") else 0), len(records)
 
 
 for run in runs:

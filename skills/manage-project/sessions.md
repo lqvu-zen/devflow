@@ -8,9 +8,13 @@
 
 1. **Extract the sessions** to your scratchpad, never into the repo, with the plugin's `tools/session_extract.py`:
    ```bash
-   python <plugin>/tools/session_extract.py <project path> --count 15 --out <scratchpad>/sessions --exclude <this session's id>
+   python <plugin>/tools/session_extract.py <project path> --count 15 --out <scratchpad>/sessions --exclude <this session's id> --scripts
    ```
-   Subagent records are kept, marked `[sub]`. It prints each file's size; with no folder found, say so and stop. **Never commit transcript text**, or quote more than the short examples below. Then run `python <plugin>/tools/model_check.py <project path> --count 15 --exclude <this session's id>`: per agent call, the model it ran on, its effort where recorded, and what the board says it should have run on.
+   Subagent records are kept, marked `[sub]`. It prints each file's size; with no folder found, say so and stop. `--scripts` adds to each file the scripts its session wrote in its scratchpad, each after a `script:` line, or a `scratchpad:` line saying none was found; package caches, repo copies, worktrees, copies of project files and any script naming a secret are left out. Run none of them, and never copy one into the repo. **Never commit transcript text**, or quote more than the short examples below. Then run `python <plugin>/tools/model_check.py <project path> --count 15 --exclude <this session's id>`: per agent call, the model it ran on, its effort where recorded, and what the board says it should have run on. Then list the instructions:
+   ```bash
+   python <plugin>/tools/session_extract.py <project path> --instructions <plugin> --since <plans folder>/session-review.json --out <scratchpad>/instructions
+   ```
+   It prints each shipped skill, agent and reference file and each file of the project's own `.claude/skills/` with its size: on the first review all of them, after it only those changed since the review before.
 2. **Read them in batches.** Batch the files by size, roughly 200 KB each, and give each to a `general-purpose` agent with what the board's `manage-project.readers` row passes, in parallel. Paste into every brief, verbatim:
    - the profile's **Architecture rules**, **Edit bounds** and **Standing rules**;
    - the project's `CLAUDE.md`;
@@ -20,6 +24,8 @@
    - that a SessionStart `H` line holding "CI on HEAD" is the session's CI check on HEAD at its start, so the check is not missing there.
 
    Each agent returns what **The review** in `readers.md` (in this skill's base directory) asks, pasted into its brief verbatim.
+
+   **The instruction files** go to readers of their own, batched by size the same way, roughly 200 KB each, with the same row's pass. Give each its files' paths, the names of the files in the plugin's `tools/` folder, each open plan step's number and title, and **The instructions** in `readers.md`, pasted verbatim; none of the rules above.
 3. **Merge the findings** into one report. For each broken rule, then each correction under its own heading, **Corrections no rule covers**:
    - **how often**, and in how many sessions;
    - **one short quoted example,** with its session id;
@@ -27,13 +33,16 @@
 
    Add the model check's mismatches as findings. For each session that did a plan step, judge it again with `python <plugin>/tools/model_check.py <its .jsonl> --config <project path>/.claude/devflow.json --step <plan> <N>` (the step its claim names; add `--diagnosis` for a `fix-bug` session) and take that run's mismatches instead, leaving out each that a design's part accounts for when the design is not saved; for a session that did no plan step, leave out each that a design's part, an **Escalate** area or `fix-bug`'s diagnosis accounts for; leave out each from a session that ran before the pin or the board last changed.
 
-   Then, under its own heading, **Work done in words**: each job the readers report, matched across their batches by what it does, that was done at least twice, in one session or across sessions:
+   Then, under its own heading, **Work done in words**: each job the readers report, matched across their batches by what it does, that was done at least twice, in one session or across sessions: a job seen in words and as a scratchpad script counts once, naming both.
    - **how often**, and in how many sessions;
    - **one short quoted example,** with its session id;
+   - **the scripts** that do it, by name and session;
    - **a proposed script:** where it lives (the plugin's `tools/` or one a skill ships), what it replaces, and the skill or file that would call it. Propose no § Harness escapes line for it.
 
+   Then, in the same group and marked **(from the instructions)**, each job the instruction readers report that no `tools/` script or open plan step covers, with its `file:line`, how many skills or phases ask for it and a proposed script as above; leave out the covered ones. Say which instruction files were read, or that all were. Once the report is out, save `<scratchpad>/instructions/session-review.json` as `<plans folder>/session-review.json` with the Write tool; the next review's `--since` reads it.
+
    Then list the **rules nobody needed** (no session came near them), as a note, not a proposal to remove them.
-4. **Gate: the maintainer approves each proposal,** one at a time. Log each decision. An approved one becomes a plan step in the way "Adding a plan step" describes, with the guard, check or wording change as its content; a `deny` or `ask` rule is marked an **Escalate** step (Opus) with a `**Gate:**`. The coding session that carries out the step adds the § Harness escapes line in the same commit as the change; you don't edit `docs/BEHAVIOUR.md`. An approved script proposal becomes an `/devflow:add-feature` plan step the same way, with the script, its test and the skill or file that calls it as its content, and no § Harness escapes line. Rejected proposals are logged and not raised again unless the same break shows up in later sessions.
+4. **Gate: the maintainer approves each proposal,** one at a time. Log each decision. An approved one becomes a plan step in the way "Adding a plan step" describes, with the guard, check or wording change as its content; a `deny` or `ask` rule is marked an **Escalate** step (Opus) with a `**Gate:**`. The coding session that carries out the step adds the § Harness escapes line in the same commit as the change; you don't edit `docs/BEHAVIOUR.md`. An approved script proposal becomes an `/devflow:add-feature` plan step the same way, with the script, its test and the skill or file that calls it as its content, and no § Harness escapes line. Copy its scratchpad scripts, with Read and Write, from the `script:` paths the extract names into the plans folder's `script-evidence/<step>/`, since the temp folder doesn't last; a script already gone is copied from its text in the extract. Run none of them. Rejected proposals are logged and not raised again unless the same break shows up in later sessions.
 
 Finish with the paste-ready prompt for the first approved step.
 

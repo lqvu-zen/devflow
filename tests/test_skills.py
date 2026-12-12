@@ -1989,6 +1989,81 @@ class TestSessionReview(unittest.TestCase):
         self.assertIn("An approved script proposal becomes an `/devflow:add-feature` plan step", approval)
         self.assertIn("no § Harness escapes line", approval)
 
+    def test_the_review_readers_report_the_scratchpad_scripts(self):
+        returns = _section(READERS, "## The review")
+        for words in (
+            "each after a `script:` line",
+            "the job each script does",
+            "with the script's name and the line its `script:` line is on",
+            "run none of them",
+        ):
+            with self.subTest(words=words):
+                self.assertIn(words, returns)
+
+    def test_the_review_extracts_the_scripts_and_counts_a_job_once(self):
+        section = _section(SESSIONS, "## Process escapes: review recent sessions")
+        places = [
+            section.find(words)
+            for words in (
+                "--exclude <this session's id> --scripts",
+                "Run none of them, and never copy one into the repo.",
+                "counts once, naming both",
+                "**the scripts** that do it, by name and session",
+                "**a proposed script:**",
+                "4. **Gate:",
+            )
+        ]
+        self.assertNotIn(-1, places)
+        self.assertEqual(places, sorted(places))
+
+    def test_approved_scripts_are_kept_in_script_evidence(self):
+        section = _section(SESSIONS, "## Process escapes: review recent sessions")
+        approval = section[section.index("4. **Gate:"):section.index("Finish with")]
+        for words in (
+            "`script-evidence/<step>/`",
+            "since the temp folder doesn't last",
+            "a script already gone is copied from its text in the extract",
+            "Run none of them.",
+        ):
+            with self.subTest(words=words):
+                self.assertIn(words, approval)
+
+    def test_the_instruction_readers_return_the_jobs_no_script_covers(self):
+        returns = _section(READERS, "## The instructions")
+        for words in (
+            "as a group headed **Work done in words**",
+            "`file:line`",
+            "a quote of at most 200 characters",
+            "how many skills or phases ask for it",
+            "already covers it",
+            "write no script",
+        ):
+            with self.subTest(words=words):
+                self.assertIn(words, returns)
+        intro = _reattached_text(READERS).split("## The review")[0]
+        self.assertIn("**The instructions** whole for an instruction reader", intro)
+
+    def test_the_review_reads_only_the_changed_instruction_files_after_the_first(self):
+        section = _section(SESSIONS, "## Process escapes: review recent sessions")
+        places = [
+            section.find(words)
+            for words in (
+                "--instructions <plugin> --since <plans folder>/session-review.json",
+                "with its size",
+                "only those changed since the review before",
+                "**The instruction files** go to readers of their own",
+                "batched by size the same way, roughly 200 KB each",
+                "**The instructions** in `readers.md`, pasted verbatim",
+                "**(from the instructions)**",
+                "leave out the covered ones",
+                "Say which instruction files were read",
+                "as `<plans folder>/session-review.json` with the Write tool",
+                "4. **Gate:",
+            )
+        ]
+        self.assertNotIn(-1, places)
+        self.assertEqual(places, sorted(places))
+
 
 class TestSessionDiagnosis(unittest.TestCase):
     def test_each_dimension_has_its_reader_line(self):

@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -372,6 +373,399 @@ class OneSession(SessionCase):
             code = extract.main([str(self.folder), "--session", "nope", "--out", str(self.out)])
         self.assertEqual(code, 1)
         self.assertIn("no session nope in", buffer.getvalue())
+
+
+def git(folder: Path, *args: str) -> None:
+    subprocess.run(["git", "-C", str(folder), *args], check=True, capture_output=True)
+
+
+LEGEND = "lines: U user, A assistant, T tool call, R tool result (R! an error), H hook output, [sub] a subagent"
+
+
+class Scratchpads(SessionCase):
+    def setUp(self):
+        super().setUp()
+        self.temp = Path(self._tmp.name) / "temp"
+        self.temp.mkdir()
+        self.default_rules = extract.secret_rules({})
+
+    def pad(self, *parts: str) -> Path:
+        path = self.temp.joinpath(*parts)
+        path.mkdir(parents=True)
+        return path.resolve()
+
+    def put(self, folder: Path, name: str, text: str | bytes) -> Path:
+        path = folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(text.encode("utf-8") if isinstance(text, str) else text)
+        return path
+
+    def context(self, project: Path | None = None, rules=None) -> "extract.ScriptContext":
+        return extract.ScriptContext(self.temp, project, rules or self.default_rules,
+                                     extract.project_copies(project))
+
+    def attached(self, records: list, context=None) -> str:
+        path = write_session(self.folder, "case", records)
+        found = extract.extract_session(path)
+        return extract.render(found, None, extract.session_scripts(found, context or self.context()))
+
+    def script_lines(self, text: str) -> list[str]:
+        return [line for line in text.splitlines() if line.startswith("script: ")]
+
+    def test_older_layout_is_matched_by_the_session_id_in_the_folder_name(self):
+        pad = self.pad("hash", "s1", "scratchpad")
+        row = self.put(pad, "row.py", 'print("row")')
+        text = self.attached([record("user", "hi")])
+        self.assertEqual(text, "\n".join([
+            "session: s1",
+            "branch: main",
+            "time: 2026-10-21T10:00:00.000Z to 2026-10-21T10:00:00.000Z",
+            f"scratchpad: {pad}",
+            LEGEND + "; script: a scratchpad script, its text below",
+            "",
+            "U: hi",
+            "",
+            f"script: {row}  (12 bytes)",
+            'print("row")',
+        ]) + "\n")
+
+    def test_current_layout_is_matched_by_the_path_a_tool_call_names(self):
+        pad = self.pad("s", "42", "scratchpad")
+        script = self.put(pad, "run40b.sh", "echo run\n")
+        calls = {
+            "a shell command": {"type": "tool_use", "name": "Bash", "input": {"command": f"bash {script}"}},
+            "a written file": {"type": "tool_use", "name": "Write",
+                               "input": {"file_path": str(script), "content": "echo run\n"}},
+        }
+        for name, call in calls.items():
+            with self.subTest(name):
+                text = self.attached([record("assistant", [call])])
+                self.assertIn(f"scratchpad: {pad}", text.splitlines())
+                self.assertEqual(self.script_lines(text), [f"script: {script}  (9 bytes)"])
+                self.assertEqual(text.splitlines()[-1], "echo run")
+
+    def test_a_subagent_call_naming_the_scratchpad_counts(self):
+        pad = self.pad("s", "42", "scratchpad")
+        script = self.put(pad, "a.py", "x = 1")
+        call = {"type": "tool_use", "name": "Bash", "input": {"command": f"python {script}"}}
+        text = self.attached([record("assistant", [call], isSidechain=True)])
+        self.assertEqual(self.script_lines(text), [f"script: {script}  (5 bytes)"])
+
+    def test_another_sessions_scratchpad_is_not_attached(self):
+        self.put(self.pad("hash", "s2", "scratchpad"), "other.py", "x = 1")
+        self.put(self.pad("s", "43", "scratchpad"), "other.sh", "echo")
+        text = self.attached([record("user", "hi")])
+        self.assertEqual(self.script_lines(text), [])
+        self.assertIn(f"scratchpad: none found (none named by this session's tool calls or under "
+                      f"{self.temp})", text.splitlines())
+
+    def test_a_scratchpad_folder_inside_the_project_is_not_attached(self):
+        project = Path(self._tmp.name) / "proj"
+        pad = project / "scratchpad"
+        script = self.put(pad, "p.py", "x = 1")
+        call = {"type": "tool_use", "name": "Bash", "input": {"command": f"python {script}"}}
+        text = self.attached([record("assistant", [call])], self.context(project))
+        self.assertEqual(self.script_lines(text), [])
+        self.assertIn("scratchpad: none found", text)
+
+    def test_caches_repo_copies_and_project_copies_are_left_out(self):
+        project = Path(self._tmp.name) / "proj"
+        self.put(project, "tools/foo.py", "print('same')\n")
+        git(project, "init", "-q")
+        git(project, "add", "-A")
+        pad = self.pad("hash", "s1", "scratchpad")
+        self.put(pad, "kept.py", "x = 1")
+        self.put(pad, "foo.py", "print('same')\n")
+        self.put(pad, "node_modules/a.js", "x")
+        self.put(pad, "venv/lib/site-packages/b.py", "x")
+        self.put(pad, ".git/hooks/c.sh", "x")
+        self.put(pad, "__pycache__/d.py", "x")
+        self.put(pad, "clone/.git/HEAD", "ref")
+        self.put(pad, "clone/tool.py", "x")
+        self.put(pad, "wt/.git", "gitdir: /elsewhere")
+        self.put(pad, "wt/x.py", "x")
+        self.put(pad, "env/pyvenv.cfg", "home")
+        self.put(pad, "env/e.py", "x")
+        self.put(pad, "notes.txt", "not a script")
+        self.put(pad, "blob.py", b"\0\1\2")
+        text = self.attached([record("user", "hi")], self.context(project))
+        self.assertEqual(self.script_lines(text), [f"script: {pad / 'kept.py'}  (5 bytes)"])
+
+    def test_a_script_that_differs_from_the_project_copy_is_kept(self):
+        project = Path(self._tmp.name) / "proj"
+        self.put(project, "tools/foo.py", "print('same')\n")
+        git(project, "init", "-q")
+        git(project, "add", "-A")
+        pad = self.pad("hash", "s1", "scratchpad")
+        self.put(pad, "foo.py", "print('edited')\n")
+        text = self.attached([record("user", "hi")], self.context(project))
+        self.assertEqual(len(self.script_lines(text)), 1)
+
+    def test_a_long_script_is_cut(self):
+        pad = self.pad("hash", "s1", "scratchpad")
+        script = self.put(pad, "long.py", "a" * 6500)
+        text = self.attached([record("user", "hi")])
+        lines = text.splitlines()
+        self.assertEqual(self.script_lines(text),
+                         [f"script: {script}  (6500 bytes, cut at 6000 characters)"])
+        self.assertEqual(len(lines[-1]), 6000)
+        self.assertEqual(lines[-1], "a" * 6000)
+
+    def test_only_the_newest_thirty_scripts_are_attached(self):
+        pad = self.pad("hash", "s1", "scratchpad")
+        for number in range(32):
+            script = self.put(pad, f"s{number:02d}.py", "x = 1")
+            os.utime(script, (1_000_000 + number, 1_000_000 + number))
+        text = self.attached([record("user", "hi")])
+        names = [line.split("  ")[0].rsplit(os.sep, 1)[1] for line in self.script_lines(text)]
+        self.assertEqual(len(names), 30)
+        self.assertEqual(names[0], "s02.py")
+        self.assertEqual(text.splitlines()[-1], "scripts: 2 more left out, past the newest 30")
+
+    def test_a_script_naming_a_secret_is_left_out_with_a_line(self):
+        pad = self.pad("hash", "s1", "scratchpad")
+        deploy = self.put(pad, "deploy.sh", "scp ~/.ssh/deploy.pem host:\n")
+        safe = self.put(pad, "safe.sh", "echo ok\n")
+        text = self.attached([record("user", "hi")])
+        self.assertEqual(self.script_lines(text), [
+            f"script: {deploy}  left out: it names a secret (*.pem, *.key, *.p8)",
+            f"script: {safe}  (8 bytes)",
+        ])
+        self.assertNotIn("ssh/deploy.pem", text)
+
+    def test_a_script_in_a_configured_secret_folder_is_left_out(self):
+        pad = self.pad("hash", "s1", "scratchpad")
+        script = self.put(pad, "vault.sh", "cat /vault/token\n")
+        rules = extract.secret_rules({"guard": {"secret_dirs": ["/vault"]}})
+        text = self.attached([record("user", "hi")], self.context(rules=rules))
+        self.assertEqual(self.script_lines(text), [
+            f"script: {script}  left out: it names a secret (/vault, *.pem, *.key, *.p8)"])
+        self.assertNotIn("/vault/token", text)
+
+    def test_a_bare_secret_file_name_in_the_text_leaves_the_script_out(self):
+        cases = {
+            "openssl.sh": "openssl x509 -in server.key -text\n",
+            "cat.sh": "cat deploy.pem\n",
+            "open.py": 'open("deploy.pem")\n',
+        }
+        for name, content in cases.items():
+            with self.subTest(name):
+                pad = self.pad("hash", f"s-{name}", "scratchpad")
+                script = self.put(pad, name, content)
+                path = write_session(self.folder, "case", [record("user", "hi", sessionId=f"s-{name}")])
+                found = extract.extract_session(path)
+                text = extract.render(found, None, extract.session_scripts(found, self.context()))
+                self.assertEqual(self.script_lines(text), [
+                    f"script: {script}  left out: it names a secret (*.pem, *.key, *.p8)"])
+                self.assertNotIn(content.strip(), text)
+
+    def test_a_secret_folder_given_as_a_variable_leaves_the_script_out(self):
+        pad = self.pad("hash", "s1", "scratchpad")
+        script = self.put(pad, "vault.sh", 'cat "$SECRETS/token"\n')
+        rules = extract.secret_rules({"guard": {"secret_dirs": ["$SECRETS"]}}, {"SECRETS": "/vault"})
+        text = self.attached([record("user", "hi")], self.context(rules=rules))
+        self.assertEqual(self.script_lines(text), [
+            f"script: {script}  left out: it names a secret ($SECRETS, *.pem, *.key, *.p8)"])
+        self.assertNotIn("SECRETS/token", text.replace("($SECRETS", ""))
+
+    def test_a_secret_named_script_is_left_out_by_its_file_name(self):
+        pad = self.pad("hash", "s1", "scratchpad")
+        script = self.put(pad, "server.key.py", "x = 1")
+        self.put(pad, "id.pem.sh", "x")
+        rules = extract.secret_rules({"guard": {"secret_extensions": ["py"]}})
+        text = self.attached([record("user", "hi")], self.context(rules=rules))
+        self.assertIn(f"script: {script}  left out: it names a secret (*.py)", text)
+
+    def run_main(self, *extra: str, source: str | None = None) -> tuple[int, str]:
+        buffer = StringIO()
+        with redirect_stdout(buffer):
+            code = extract.main([source or str(self.folder), "--out", str(self.out), *extra])
+        return code, buffer.getvalue()
+
+    def test_no_scratchpad_found_gives_a_line_and_no_error(self):
+        write_session(self.folder, "case", [record("user", "hi")])
+        code, _ = self.run_main("--scripts", "--temp-root", str(self.temp))
+        self.assertEqual(code, 0)
+        text = (self.out / "case.txt").read_text(encoding="utf-8")
+        self.assertIn(f"scratchpad: none found (none named by this session's tool calls or under "
+                      f"{self.temp})", text.splitlines())
+        self.assertEqual(self.script_lines(text), [])
+
+    def test_main_attaches_scripts_with_line_numbers_unnumbered(self):
+        write_session(self.folder, "case", [record("user", "hi")])
+        pad = self.pad("hash", "s1", "scratchpad")
+        script = self.put(pad, "row.py", 'print("row")')
+        code, _ = self.run_main("--scripts", "--line-numbers", "--temp-root", str(self.temp))
+        self.assertEqual(code, 0)
+        lines = (self.out / "case.txt").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(lines[-2:], [f"script: {script}  (12 bytes)", 'print("row")'])
+        self.assertIn("L1 U: hi", lines)
+
+    def test_without_scripts_there_is_no_scratchpad_line(self):
+        write_session(self.folder, "case", [record("user", "hi")])
+        self.pad("hash", "s1", "scratchpad")
+        code, _ = self.run_main("--temp-root", str(self.temp))
+        self.assertEqual(code, 0)
+        text = (self.out / "case.txt").read_text(encoding="utf-8")
+        self.assertNotIn("scratchpad", text)
+        self.assertNotIn("script:", text)
+
+    def test_an_unreadable_config_leaves_every_script_out(self):
+        project = Path(self._tmp.name) / "proj"
+        self.put(project, ".claude/devflow.json", "{not json")
+        root = Path(self._tmp.name) / "projects"
+        sessions = root / extract.folder_names(str(project))[0]
+        sessions.mkdir(parents=True)
+        write_session(sessions, "case", [record("user", "hi")])
+        pad = self.pad("hash", "s1", "scratchpad")
+        self.put(pad, "row.py", 'print("row")')
+        code, _ = self.run_main("--scripts", "--temp-root", str(self.temp),
+                                "--projects-root", str(root), source=str(project))
+        self.assertEqual(code, 0)
+        text = (self.out / "case.txt").read_text(encoding="utf-8")
+        self.assertIn("scratchpad: scripts left out: the devflow config cannot be read (",
+                      text.splitlines()[3])
+        self.assertNotIn('print("row")', text)
+        self.assertEqual(self.script_lines(text), [])
+
+    def test_a_project_config_sets_the_secret_names(self):
+        project = Path(self._tmp.name) / "proj"
+        self.put(project, ".claude/devflow.json", json.dumps({"guard": {"secret_extensions": ["tok"]}}))
+        root = Path(self._tmp.name) / "projects"
+        sessions = root / extract.folder_names(str(project))[0]
+        sessions.mkdir(parents=True)
+        write_session(sessions, "case", [record("user", "hi")])
+        pad = self.pad("hash", "s1", "scratchpad")
+        script = self.put(pad, "use.sh", "cat ~/a.tok\n")
+        code, _ = self.run_main("--scripts", "--temp-root", str(self.temp),
+                                "--projects-root", str(root), source=str(project))
+        self.assertEqual(code, 0)
+        text = (self.out / "case.txt").read_text(encoding="utf-8")
+        self.assertEqual(self.script_lines(text), [f"script: {script}  left out: it names a secret (*.tok)"])
+
+
+class Instructions(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        base = Path(self._tmp.name)
+        self.plugin = base / "plugin"
+        self.project = base / "project"
+        self.out = base / "out"
+        self.project.mkdir()
+        market = {"plugins": [{"name": "base", "source": "./"}, {"name": "x", "source": "./plugins/x"},
+                              {"name": "remote", "source": {"source": "github", "repo": "a/b"}}]}
+        self.put(self.plugin / ".claude-plugin" / "marketplace.json", json.dumps(market))
+        for name in ("skills/a/SKILL.md", "skills/a/more.md", "agents/b.md", "references/r.md",
+                     "references/ui/core.md", "plugins/x/skills/y/SKILL.md",
+                     "plugins/x/skills/y/checks/c.md", "plugins/x/agents/t.md"):
+            self.put(self.plugin / name, "abc")
+        self.put(self.plugin / "plugins/x/skills/y/vendor/v.md", "abc")
+        self.put(self.plugin / "templates/t.md", "abc")
+        self.put(self.project / ".claude/skills/s/SKILL.md", "abc")
+
+    def put(self, path: Path, text: str) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(text.encode("utf-8"))
+
+    def run_main(self, *extra: str) -> tuple[int, list[str]]:
+        buffer = StringIO()
+        with redirect_stdout(buffer):
+            code = extract.main([str(self.project), "--instructions", str(self.plugin),
+                                 "--out", str(self.out), *extra])
+        return code, buffer.getvalue().splitlines()
+
+    def listed(self, name: str, state: str, size: int = 3) -> str:
+        return f"{(self.plugin / name).resolve()}  {size} bytes  {state}"
+
+    def test_the_inventory_lists_every_skill_agent_and_reference_file(self):
+        keys = [key for key, _, _ in extract.instruction_files(self.plugin, self.project)]
+        self.assertEqual(keys, [
+            "base/agents/b.md",
+            "base/references/r.md",
+            "base/references/ui/core.md",
+            "base/skills/a/SKILL.md",
+            "base/skills/a/more.md",
+            "project/.claude/skills/s/SKILL.md",
+            "x/agents/t.md",
+            "x/skills/y/SKILL.md",
+            "x/skills/y/checks/c.md",
+        ])
+
+    def test_without_a_marketplace_the_plugin_is_one_root(self):
+        (self.plugin / ".claude-plugin" / "marketplace.json").unlink()
+        self.put(self.plugin / ".claude-plugin" / "plugin.json", json.dumps({"name": "solo"}))
+        keys = [key for key, _, _ in extract.instruction_files(self.plugin, self.project)]
+        self.assertEqual(keys, ["project/.claude/skills/s/SKILL.md", "solo/agents/b.md",
+                                "solo/references/r.md", "solo/references/ui/core.md",
+                                "solo/skills/a/SKILL.md", "solo/skills/a/more.md"])
+
+    def test_this_repository_inventory_holds_every_instruction_file(self):
+        held = {path.resolve() for _, path, _ in extract.instruction_files(ROOT, ROOT)}
+        expected = set()
+        for pattern in ("skills/*/*.md", "agents/*.md", "references/**/*.md",
+                        "plugins/*/skills/*/SKILL.md", "plugins/*/agents/*.md",
+                        "plugins/*/references/**/*.md", ".claude/skills/**/*.md"):
+            expected.update(path.resolve() for path in ROOT.glob(pattern))
+        self.assertTrue(expected)
+        self.assertEqual(sorted(expected - held), [])
+        for name in ("skills/add-feature/SKILL.md", "agents/implementer.md", "references/parts.md",
+                     "plugins/devflow-ui/skills/review-ui/SKILL.md", ".claude/skills/survey/SKILL.md"):
+            self.assertIn((ROOT / name).resolve(), held)
+        self.assertFalse([path for path in held if "vendor" in path.relative_to(ROOT).parts])
+
+    def test_a_first_review_lists_every_file_and_writes_the_record(self):
+        code, lines = self.run_main()
+        self.assertEqual(code, 0)
+        self.assertEqual(len(lines), 11)
+        self.assertEqual(lines[0], self.listed("agents/b.md", "new"))
+        self.assertIn(f"{(self.project / '.claude/skills/s/SKILL.md').resolve()}  3 bytes  new", lines)
+        self.assertEqual(lines[-2], "instructions: first review (no record given): all 9 files to read")
+        self.assertEqual(lines[-1], f"record: {self.out / 'session-review.json'}")
+        record = json.loads((self.out / "session-review.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(record["files"]), 9)
+
+    def test_a_missing_record_counts_as_a_first_review(self):
+        missing = Path(self._tmp.name) / "none.json"
+        _, lines = self.run_main("--since", str(missing))
+        self.assertIn(f"instructions: first review (no record at {missing}): all 9 files to read", lines)
+
+    def test_a_later_review_lists_only_new_and_changed_files(self):
+        self.run_main()
+        kept = Path(self._tmp.name) / "kept.json"
+        kept.write_bytes((self.out / "session-review.json").read_bytes())
+        self.put(self.plugin / "agents/b.md", "abcd")
+        self.put(self.plugin / "references/n.md", "abcdef")
+        code, lines = self.run_main("--since", str(kept))
+        self.assertEqual(code, 0)
+        self.assertEqual(lines, [
+            self.listed("agents/b.md", "changed", 4),
+            self.listed("references/n.md", "new", 6),
+            f"instructions: 2 of 10 files to read, 8 unchanged since {kept}",
+            f"record: {self.out / 'session-review.json'}",
+        ])
+
+    def test_an_unreadable_record_lists_every_file(self):
+        bad = Path(self._tmp.name) / "bad.json"
+        bad.write_text("{not json", encoding="utf-8")
+        _, lines = self.run_main("--since", str(bad))
+        self.assertEqual(len(lines), 11)
+        self.assertIn(f"instructions: the record {bad} cannot be read: all 9 files to read", lines)
+
+    def test_an_unchanged_review_lists_nothing(self):
+        self.run_main()
+        kept = Path(self._tmp.name) / "kept.json"
+        kept.write_bytes((self.out / "session-review.json").read_bytes())
+        _, lines = self.run_main("--since", str(kept))
+        self.assertEqual(lines[0], f"instructions: 0 of 9 files to read, 9 unchanged since {kept}")
+
+    def test_a_missing_plugin_root_exits_one(self):
+        buffer = StringIO()
+        with redirect_stdout(buffer):
+            code = extract.main([str(self.project), "--instructions", str(self.plugin / "none"),
+                                 "--out", str(self.out)])
+        self.assertEqual(code, 1)
+        self.assertIn("no plugin folder at", buffer.getvalue())
 
 
 if __name__ == "__main__":
