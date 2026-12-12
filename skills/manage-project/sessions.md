@@ -25,7 +25,7 @@
    - **one short quoted example,** with its session id;
    - **a proposed § Harness escapes line:** what happened, and the one thing that now stops it. Name it exactly: the guard rule (`.claude/devflow.json`), the `tools/devflow_checks.py` check, or the skill or profile wording it adds, with the file and heading. A rule that only needs a reminder gets wording, not a hook.
 
-   Add the model check's mismatches as findings, leaving out each one that the step's Model line, a design's part, an **Escalate** area or `fix-bug`'s diagnosis accounts for, and each from a session that ran before the pin or the board last changed.
+   Add the model check's mismatches as findings. For each session that did a plan step, judge it again with `python <plugin>/tools/model_check.py <its .jsonl> --config <project path>/.claude/devflow.json --step <plan> <N>` (the step its claim names; add `--diagnosis` for a `fix-bug` session) and take that run's mismatches instead, leaving out each that a design's part accounts for when the design is not saved; for a session that did no plan step, leave out each that a design's part, an **Escalate** area or `fix-bug`'s diagnosis accounts for; leave out each from a session that ran before the pin or the board last changed.
 
    Then, under its own heading, **Work done in words**: each job the readers report, matched across their batches by what it does, that was done at least twice, in one session or across sessions:
    - **how often**, and in how many sessions;

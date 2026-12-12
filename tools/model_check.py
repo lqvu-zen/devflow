@@ -24,6 +24,14 @@ HOOKS_DIR = Path(__file__).resolve().parents[1] / "hooks"
 META_TAIL = ".meta.json"
 SYNTHETIC = "<synthetic>"
 LINE_PREFIX = re.compile(r"^\s*\*\*Model:\*\*\s*", re.IGNORECASE)
+PARTS_PREFIX = re.compile(r"^\s*\*\*Parts:\*\*\s*", re.IGNORECASE)
+ESCALATED_WHO = re.compile(r"\bopus implementer\b|\bimplementer on opus\b", re.IGNORECASE)
+ESCALATE_NONE = re.compile(r"^(?:none|no\s|n/a)", re.IGNORECASE)
+WHO_CONDITION = re.compile(r"\b(?:if|when|unless|only)\b", re.IGNORECASE)
+DESIGN_ITEM = re.compile(r"^\s*(?:[-*]|\d+[.)])\s+(.*)$")
+DESIGN_PART = re.compile(r"^([A-Za-z][A-Za-z-]*)\s*:\s*([A-Za-z]+)\s*,\s*([A-Za-z]+)\s*(?:\([^)]*\))?"
+                         r"\s*(?:(?:[;.,:]|—|-)\s*(.*))?$")
+DESIGN_HEADING = re.compile(r"^#+\s*Parts\s*$", re.IGNORECASE)
 LINE_SHAPE = re.compile(r"^([A-Za-z][A-Za-z-]*)\s*:\s*([A-Za-z]+)\s*,\s*([A-Za-z]+)\s*(?:;.*)?$")
 FRONT_FIELD = re.compile(r"^(model|effort)\s*:\s*(\S+)\s*$")
 CLOSING = "effort is the effort each reply recorded; the role of a general-purpose call is not known"
@@ -465,6 +473,106 @@ def step_model_lines(plan_md: str) -> dict[int, list[str]]:
     return found
 
 
+class StepLines(NamedTuple):
+    key: str
+    plan: str
+    models: tuple[str, ...]
+    parts: tuple[str, ...]
+    design: str | None
+    escalated: str | None
+
+
+def design_parts(md: str) -> list[str]:
+    found: list[str] = []
+    inside = False
+    for line in md.splitlines():
+        if line.startswith("#"):
+            inside = bool(DESIGN_HEADING.match(line.strip()))
+            continue
+        item = DESIGN_ITEM.match(line) if inside else None
+        match = DESIGN_PART.match(re.sub(r"[*`]", "", item.group(1)).strip()) if item else None
+        if match:
+            role, model, effort, rest = match.groups()
+            found.append(f"{role}: {model}, {effort}; {(rest or '').strip() or 'the design'}")
+    return found
+
+
+def _role_of(text: str) -> str | None:
+    try:
+        return parse_model_line(text)[0]
+    except ValueError:
+        return None
+
+
+def step_escalation(step, profile_md: str, layout) -> str | None:
+    hooks = _session_start()
+    escalate = (hooks.step_field(step.section, "Escalate") or "").strip()
+    if escalate and not ESCALATE_NONE.match(escalate) and not WHO_CONDITION.search(escalate):
+        return "its **Escalate:** line"
+    for match in ESCALATED_WHO.finditer(step.who or ""):
+        if not WHO_CONDITION.search(step.who[match.end():]):
+            return "its Who does what row"
+    files = hooks.step_files(hooks.step_field(step.section, "Files") or "", layout)
+    areas = hooks.step_files(hooks._section(profile_md, "Escalate"), layout)
+    for path in files:
+        for area in areas:
+            if hooks._covers(path, area) or hooks._covers(area, path):
+                return f"its Files line names `{path}`, an **Escalate** area"
+    return None
+
+
+def read_step(root: Path, plan: str, key: str, config: object, profile_md: str) -> StepLines | str:
+    hooks = _session_start()
+    if not hooks._STEP_KEY.fullmatch(key):
+        return f"step {key}: not a step number (like 7 or 7b)"
+    path = Path(plan) if Path(plan).is_absolute() else Path(root) / plan
+    plan_md = _read_text(path)
+    if plan_md is None:
+        return f"step {key}: can't read {plan}"
+    layout = hooks.Layout(config if isinstance(config, dict) else {})
+    step = hooks.step_text(plan_md, key)
+    if step is None:
+        return f"step {key}: not in {plan} (no ### {key} heading)"
+    models: list[str] = []
+    parts: list[str] = []
+    for line in step.section.splitlines():
+        if LINE_PREFIX.match(line):
+            models.append(LINE_PREFIX.sub("", line.strip(), count=1).strip())
+        elif PARTS_PREFIX.match(line):
+            parts.append(PARTS_PREFIX.sub("", line.strip(), count=1).strip())
+    design = None
+    design_path = Path(root) / hooks.design_file(plan, key, layout)
+    design_md = _read_text(design_path) if design_path.is_file() else None
+    if design_md is not None:
+        design = str(design_path)
+        found = design_parts(design_md)
+        design_roles = frozenset(role for role in (_role_of(text) for text in found) if role)
+        parts = [text for text in parts if _role_of(text) not in design_roles] + found
+    return StepLines(key, plan, tuple(models), tuple(parts), design,
+                     step_escalation(step, profile_md, layout))
+
+
+def merge_step(step: StepLines, models, parts) -> tuple[list[str], list[str]]:
+    explicit = {role for role in (_role_of(text) for text in list(models) + list(parts)) if role}
+    step_parts = [text for text in step.parts if _role_of(text) not in explicit]
+    parted = {role for role in (_role_of(text) for text in step_parts) if role}
+    skipped = explicit | parted
+    step_models = [text for text in step.models if _role_of(text) not in skipped]
+    return step_models + list(models), step_parts + list(parts)
+
+
+def _count(number: int, word: str) -> str:
+    return f"{number} {word}{'' if number == 1 else 's'}"
+
+
+def step_summary(step: StepLines) -> str:
+    seen = f"design {step.design}" if step.design else "no saved design"
+    head = f"step {step.key} of {step.plan}: {_count(len(step.models), 'Model line')}, " \
+           f"{_count(len(step.parts), 'part')} ({seen})"
+    tail = f"implementer escalated ({step.escalated})" if step.escalated else "implementer not escalated"
+    return f"{head}; {tail}"
+
+
 def _session_start():
     loaded = sys.modules.get("devflow_session_start")
     if loaded is not None:
@@ -527,7 +635,7 @@ def _orchestrator_pass(row: Row, session: str | None) -> str:
 
 def format_board(label: str, rows: list[Row], notes: list[tuple[str, str]],
                  open_steps: list[tuple[int, str, list[str]]], session: str | None,
-                 user_label: str | None = None) -> list[str]:
+                 user_label: str | None = None, step_line: str | None = None) -> list[str]:
     lines = [f"model board: {label}"]
     if user_label is not None:
         lines.append(f"user defaults: {user_label}")
@@ -537,6 +645,8 @@ def format_board(label: str, rows: list[Row], notes: list[tuple[str, str]],
         effort = (row.expect.effort if row.expect else None) or "-"
         passes = _orchestrator_pass(row, session) if row.key == "orchestrator" else row.passes
         lines.append(f"{row.key} | {model} | {effort} | {row.source} | {passes}")
+    if step_line is not None:
+        lines.append(f"step: {step_line}")
     if open_steps:
         lines.append("open steps with a Model line:")
         for number, state, step_lines in open_steps:
@@ -890,6 +1000,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--part", action="append", default=[],
                         help="'<role>: <Model>, <effort>; <what>', one per part of a role, in order; the role one of "
                              + ", ".join(PART_ROLES))
+    parser.add_argument("--step", nargs=2, metavar=("PLAN", "N"), default=None,
+                        help="read this step's Model and Parts lines, its design's parts and whether it escalates "
+                             "the implementer")
     parser.add_argument("--count", type=int, default=1)
     parser.add_argument("--exclude", default="", help="session id to leave out")
     parser.add_argument("--projects-root", default=None)
@@ -904,25 +1017,37 @@ def main(argv: list[str] | None = None) -> int:
     path = config_path(args.source, args.config).resolve()
     config, label = load_board_config(path)
     root = Path(args.projects_root) if args.projects_root else default_projects_root()
+    step = None
+    if args.step:
+        profile_md = _read_text(path.parent / "devflow.md") or ""
+        step = read_step(path.parent.parent, args.step[0], args.step[1], config, profile_md)
+        if isinstance(step, str):
+            print(f"model_check: {step}")
+            return 2
     if not args.board:
         problem = _validated(args, pins)
         if problem:
             print(f"model_check: {problem}")
             return 2
     user, user_label = load_user_defaults()
-    rows, notes = board_rows(config, pins, args.model, args.part, user=user, diagnosis=args.diagnosis)
-    expectations = expectations_from(rows, args.escalated, args.diagnosis)
+    models, parts_given = merge_step(step, args.model, args.part) if step else (args.model, args.part)
+    rows, notes = board_rows(config, pins, models, parts_given, user=user, diagnosis=args.diagnosis)
+    expectations = expectations_from(rows, args.escalated or (step is not None and step.escalated is not None),
+                                     args.diagnosis)
+    step_line = step_summary(step) if step else None
     parts = parts_by_role(rows)
     if not args.board:
         print(f"model_check: board: {label}")
         print(f"model_check: user defaults: {user_label}")
+        if step_line:
+            print(f"model_check: step: {step_line}")
         for kind, text in notes:
             print(f"model_check: {kind}: {text}")
         return _check(args.source, root, args, expectations, parts, absent)
     project = Path(args.source) if Path(args.source).is_dir() else path.parent.parent
     rows = mark_off(rows, plugins_off(_session_start().enabled_plugins(project)))
     for line in format_board(label, rows, notes, open_step_lines(project, config), session_model(project, root),
-                             user_label):
+                             user_label, step_line):
         print(line)
     if args.run is None:
         return 0

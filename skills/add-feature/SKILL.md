@@ -36,9 +36,9 @@ If `.claude/devflow.md` is missing, stop and tell the user to run `/devflow:setu
 
 **The model board.** `python <plugin>/tools/model_check.py --board` (`tools/` is two folders up from this skill's base directory) prints each role's model and effort, where each comes from, and what to pass; on every agent call pass exactly what its `pass` column shows for that role (nothing where it shows nothing), and report each line it marks `floor` or `ignored`. Run it before step 2. **Run this skill from the session model the board's `orchestrator` row names.** An area **Escalate** names takes the `implementer.escalate` row; `fix-bug`'s diagnosis takes `designer.diagnosis`.
 
-**A step's Model line.** A plan step may carry `**Model:** <role>: <Model>, <effort>; <why>`, one role per line. Give each to the board command as `--model "<line>"`; for that step it goes over the board and **Escalate** for that role's rows. A line the command refuses (the locator, reviewer or planner below its pin, `fix-bug`'s diagnosis below Opus, medium) is not followed: say so in the report.
+**A step's Model line.** A plan step may carry `**Model:** <role>: <Model>, <effort>; <why>`, one role per line. `--step <plan> <N>` gives each to the board command; for that step it goes over the board and **Escalate** for that role's rows. A line the command refuses (the locator, reviewer or planner below its pin, `fix-bug`'s diagnosis below Opus, medium) is not followed: say so in the report.
 
-**Parts.** A plan step's `**Parts:**` lines and the approved design's **Parts** split a phase into several calls, each on its own model and effort: read `references/parts.md` (two folders up from this skill's base directory) and follow it. Give the board command and the model check one `--part "<line>"` per part, in order.
+**Parts.** A plan step's `**Parts:**` lines and the approved design's **Parts** split a phase into several calls, each on its own model and effort: read `references/parts.md` (two folders up from this skill's base directory) and follow it. `--step` reads the step's and a saved design's; add one `--part "<line>"` per part of a design not saved, in order.
 
 **If the `devflow:*` agent types aren't listed**, fall back to `subagent_type: "general-purpose"` with the `model` and `effort` the board command prints for that role, and paste the plugin's `agents/<name>.md` (two folders up from this skill's base directory) at the top of the brief.
 
@@ -142,7 +142,7 @@ Match the commit style (`git log --oneline -5`), and carry the implementer's `Do
 
 Then watch CI on the pushed commit: `gh run list -L 1 --json databaseId,headSha` to find its run, and `gh run watch <id> --exit-status`. A red run makes its fix the next step, ahead of anything else; say so in the report.
 
-**Check the models.** Run the board command again without `--board`, with the same `--model` lines, `--escalated` if the implementer was escalated and `--diagnosis` in `fix-bug`. It lists each agent call's role, the model it ran on, its effort where recorded, and what was expected and from where. Put every mismatch, and what it could not read, in the report and the step's Status row.
+**Check the models.** Run the board command again without `--board`, with the same flags, `--escalated` if the implementer was escalated and `--diagnosis` in `fix-bug`. It lists each agent call's role, model, effort where recorded, and what was expected and from where. Put every mismatch, and what it could not read, in the report and the step's Status row.
 
 If this was a plan step, set its Status row to `done`, with the commit hash and one line on what landed, in the same commit or a `docs`-only one straight after.
 

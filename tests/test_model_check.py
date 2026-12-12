@@ -1187,5 +1187,318 @@ class TestRealPins(unittest.TestCase):
                     self.assertLessEqual(model_check.EFFORTS.index(expect.effort), cap)
 
 
+STEP_LINES_PLAN = """# Release 1.0
+
+## Steps
+
+### 1 - Opus row
+
+**Files:** `src/app.py`
+
+### 2 - Escalate area
+
+**Files:** `hooks/guard.py`, `tests/test_guard.py`
+
+### 3 - Escalate line
+
+**Files:** `src/app.py`
+**Escalate:** the rule the skills share.
+
+### 4 - Plain
+
+**Files:** `src/app.py`
+
+### 5 - Model lines
+
+**Files:** `hooks/guard.py`
+**Model:** implementer: Haiku, low; a wording fix
+**Model:** designer: Sonnet, medium; small
+
+### 6 - Two parts
+
+**Files:** `src/app.py`
+**Parts:** implementer: Opus, medium; the core
+**Parts:** implementer: Sonnet, medium; the docs
+
+### 7 - Model line and a part
+
+**Files:** `src/app.py`
+**Model:** implementer: Haiku, low; x
+**Parts:** implementer: Opus, medium; the core
+
+### 8 - Floors
+
+**Files:** `src/app.py`
+**Model:** planner: Haiku, low; x
+**Parts:** reviewer: Haiku, medium; y
+**Parts:** designer: Sonnet, medium; z
+
+### 9 - Design parts
+
+**Files:** `src/app.py`
+**Parts:** implementer: Haiku, low; the step's own
+
+## Who does what
+
+| Step | Who | How |
+| --- | --- | --- |
+| 1 Opus row | coding session, Opus implementer | `/devflow:add-feature` |
+| 2 Escalate area | coding session | `/devflow:add-feature` |
+| 3 Escalate line | coding session | `/devflow:add-feature` |
+| 4 Plain | coding session | `/devflow:add-feature` |
+| 5 Model lines | coding session | `/devflow:add-feature` |
+| 6 Two parts | coding session | `/devflow:add-feature` |
+| 7 Model line and a part | coding session | `/devflow:add-feature` |
+| 8 Floors | coding session | `/devflow:add-feature` |
+| 9 Design parts | coding session | `/devflow:add-feature` |
+""".replace("\n", "\r\n")
+
+STEP_LINES_PROFILE = """# devflow
+
+## Escalate
+
+The implementer runs on the board's `implementer.escalate` model for the guard (`hooks/guard.py`).
+
+## See it working
+
+Nothing.
+""".replace("\n", "\r\n")
+
+STEP_LINES_DESIGN = """# Design
+
+## Parts
+
+1. implementer: Opus, medium. the guard slice
+""".replace("\n", "\r\n")
+
+STEP_PLAN_PATH = "docs/plans/release-1.0.md"
+
+NOT_ESCALATED_PLAN = """# Release 1.1
+
+## Steps
+
+### 1 - Escalate none
+
+**Files:** `src/app.py`
+**Escalate:** none now.
+
+### 2 - Conditional row
+
+**Files:** `src/app.py`
+
+### 3 - Plain Opus row
+
+**Files:** `src/app.py`
+
+### 4 - Saved design forms
+
+**Files:** `src/app.py`
+
+### 5 - Conditional escalate line
+
+**Files:** `src/app.py`
+**Escalate:** if the change reaches a rule the skills share.
+
+## Who does what
+
+| Step | Who | How |
+| --- | --- | --- |
+| 1 Escalate none | coding session | `/devflow:add-feature` |
+| 2 Conditional row | coding session, Opus implementer if it touches shared rules | `/devflow:add-feature` |
+| 3 Plain Opus row | coding session, Opus implementer | `/devflow:add-feature` |
+| 4 Saved design forms | coding session | `/devflow:add-feature` |
+| 5 Conditional escalate line | coding session | `/devflow:add-feature` |
+""".replace("\n", "\r\n")
+
+NOT_ESCALATED_PLAN_PATH = "docs/plans/release-1.1.md"
+
+SAVED_DESIGN_FORMS = """# Design
+
+## Parts
+
+1. **implementer: Opus, medium (`implementer.escalate`).** Covers the hook and its tests.
+2. **implementer: Sonnet, medium.** Covers the tools.
+""".replace("\n", "\r\n")
+
+
+class TestStepLines(Fixture):
+    def setUp(self):
+        super().setUp()
+        self.project = self.base / "project"
+        (self.project / ".claude").mkdir(parents=True)
+        (self.project / "docs" / "plans" / "designs").mkdir(parents=True)
+        self.config = self.project / ".claude" / "devflow.json"
+        self.config.write_text("{}", encoding="utf-8")
+        (self.project / ".claude" / "devflow.md").write_bytes(STEP_LINES_PROFILE.encode("utf-8"))
+        (self.project / STEP_PLAN_PATH).write_bytes(STEP_LINES_PLAN.encode("utf-8"))
+        (self.project / "docs" / "plans" / "designs" / "release-1.0-step-9.md").write_bytes(
+            STEP_LINES_DESIGN.encode("utf-8"))
+
+    def step_check(self, number: str, *extra: str, plan: str = STEP_PLAN_PATH) -> tuple[int, str]:
+        return self.check("--config", str(self.config), "--step", plan, number, *extra)
+
+    def implementer(self, output: str) -> list[str]:
+        return implementer_rows(output)[0]
+
+    def test_an_opus_implementer_in_the_who_row_is_ok(self):
+        code, output = self.step_check("1")
+        found = self.implementer(output)
+        self.assertEqual(found[4], "opus, medium (default)")
+        self.assertEqual(found[5], "ok")
+        self.assertIn("implementer escalated (its Who does what row)", output)
+        _code, plain = self.check("--config", str(self.config))
+        self.assertEqual(self.implementer(plain)[4], "sonnet, medium (pin)")
+        self.assertEqual(self.implementer(plain)[5], "MISMATCH")
+
+    def test_files_in_an_escalate_area_are_ok(self):
+        _code, output = self.step_check("2")
+        found = self.implementer(output)
+        self.assertEqual((found[4], found[5]), ("opus, medium (default)", "ok"))
+        self.assertIn("an **Escalate** area", output)
+
+    def test_a_step_escalate_line_is_ok(self):
+        _code, output = self.step_check("3")
+        found = self.implementer(output)
+        self.assertEqual((found[4], found[5]), ("opus, medium (default)", "ok"))
+        self.assertIn("implementer escalated (its **Escalate:** line)", output)
+
+    def test_a_step_with_none_is_judged_by_the_board(self):
+        _code, output = self.step_check("4")
+        found = self.implementer(output)
+        self.assertEqual((found[4], found[5]), ("sonnet, medium (pin)", "MISMATCH"))
+        self.assertIn("implementer not escalated", output)
+
+    def test_a_model_line_judges_its_role_over_escalation(self):
+        _code, output = self.step_check("5")
+        implementer = self.implementer(output)
+        designer = role_rows(output, "designer")[0]
+        self.assertEqual((implementer[4], implementer[5]), ("haiku, low (Model line)", "MISMATCH"))
+        self.assertEqual((designer[4], designer[5]), ("sonnet, medium (Model line)", "MISMATCH"))
+
+    def test_parts_lines_judge_their_role_in_order(self):
+        _code, output = self.step_check("6")
+        found = self.implementer(output)
+        self.assertEqual((found[4], found[5]), ("opus, medium (part 1 of 2)", "ok"))
+        self.assertIn("part 2 of 2 (sonnet, medium): no implementer call", output)
+
+    def test_a_model_line_beside_parts_of_its_role_gives_way(self):
+        code, output = self.step_check("7")
+        self.assertNotEqual(code, 2, output)
+        self.assertEqual(self.implementer(output)[4], "opus, medium (part 1 of 1)")
+        self.assertNotIn("not followed", output)
+
+    def test_the_floors_hold(self):
+        code, output = self.step_check("8", "--diagnosis")
+        self.assertNotEqual(code, 2, output)
+        self.assertIn("not followed", output)
+        self.assertEqual(len([line for line in output.splitlines() if "not followed" in line]), 3)
+        self.assertEqual(role_rows(output, "reviewer")[0][4], "opus, high (pin)")
+        self.assertNotIn("part 1 of 1", role_rows(output, "designer")[0][4])
+
+    def test_a_saved_designs_parts_replace_the_steps(self):
+        _code, output = self.step_check("9")
+        found = self.implementer(output)
+        self.assertEqual((found[4], found[5]), ("opus, medium (part 1 of 1)", "ok"))
+        self.assertIn("release-1.0-step-9.md", output)
+
+    def test_an_explicit_flag_replaces_the_step_for_its_role(self):
+        _code, output = self.step_check("6", "--part", "implementer: Sonnet, medium; y")
+        found = self.implementer(output)
+        self.assertEqual((found[4], found[5]), ("sonnet, medium (part 1 of 1)", "MISMATCH"))
+        _code, output = self.step_check("5", "--model", "designer: Opus, medium; z")
+        designer = role_rows(output, "designer")[0]
+        self.assertEqual((designer[4], designer[5]), ("opus, medium (Model line)", "ok"))
+        self.assertEqual(self.implementer(output)[4], "haiku, low (Model line)")
+
+    def test_escalated_still_works_beside_a_plain_step(self):
+        _code, output = self.step_check("4", "--escalated")
+        found = self.implementer(output)
+        self.assertEqual((found[4], found[5]), ("opus, medium (default)", "ok"))
+
+    def test_a_missing_step_plan_or_number_stops(self):
+        code, output = self.step_check("99")
+        self.assertEqual(code, 2)
+        self.assertIn(f"model_check: step 99: not in {STEP_PLAN_PATH} (no ### 99 heading)", output)
+        code, output = self.step_check("4", plan="docs/plans/none.md")
+        self.assertEqual(code, 2)
+        self.assertIn("model_check: step 4: can't read docs/plans/none.md", output)
+        code, output = self.step_check("x7")
+        self.assertEqual(code, 2)
+        self.assertIn("model_check: step x7: not a step number (like 7 or 7b)", output)
+        code, _output = run(["--board", str(self.project), "--agents", str(self.agents), "--step",
+                             STEP_PLAN_PATH, "99"])
+        self.assertEqual(code, 2)
+
+    def test_the_board_view_shows_the_steps_parts_and_summary(self):
+        projects = self.base / "projects"
+        projects.mkdir()
+        code, output = run(["--board", str(self.project), "--agents", str(self.agents),
+                            "--projects-root", str(projects), "--step", STEP_PLAN_PATH, "6"])
+        self.assertEqual(code, 0, output)
+        self.assertIn("implementer part 1 of 2", board_table(output))
+        self.assertIn(f"step: step 6 of {STEP_PLAN_PATH}: 0 Model lines, 2 parts (no saved design); "
+                      "implementer not escalated", output)
+
+    def write_not_escalated_plan(self) -> None:
+        (self.project / NOT_ESCALATED_PLAN_PATH).write_bytes(NOT_ESCALATED_PLAN.encode("utf-8"))
+        (self.project / "docs" / "plans" / "designs" / "release-1.1-step-4.md").write_bytes(
+            SAVED_DESIGN_FORMS.encode("utf-8"))
+
+    def test_an_escalate_line_saying_none_does_not_escalate(self):
+        self.write_not_escalated_plan()
+        _code, output = self.step_check("1", plan=NOT_ESCALATED_PLAN_PATH)
+        found = self.implementer(output)
+        self.assertEqual((found[4], found[5]), ("sonnet, medium (pin)", "MISMATCH"))
+        self.assertIn("implementer not escalated", output)
+        for text in ("None now.", "no hook is added", "n/a"):
+            with self.subTest(text):
+                self.assertIsNotNone(model_check.ESCALATE_NONE.match(text))
+        self.assertIsNone(model_check.ESCALATE_NONE.match("the rule the skills share."))
+
+    def test_a_conditional_who_row_does_not_escalate(self):
+        self.write_not_escalated_plan()
+        _code, output = self.step_check("2", plan=NOT_ESCALATED_PLAN_PATH)
+        found = self.implementer(output)
+        self.assertEqual((found[4], found[5]), ("sonnet, medium (pin)", "MISMATCH"))
+        self.assertIn("implementer not escalated", output)
+
+    def test_a_conditional_escalate_line_does_not_escalate(self):
+        self.write_not_escalated_plan()
+        _code, output = self.step_check("5", plan=NOT_ESCALATED_PLAN_PATH)
+        found = self.implementer(output)
+        self.assertEqual((found[4], found[5]), ("sonnet, medium (pin)", "MISMATCH"))
+        self.assertIn("implementer not escalated", output)
+
+    def test_a_design_part_with_a_colon_after_the_effort_is_read(self):
+        md = "## Parts\n\n1. `implementer: Sonnet, medium`: covers the tools\n" \
+             "2. `implementer: Opus, medium (implementer.escalate)`: skills, map\n"
+        self.assertEqual(model_check.design_parts(md), [
+            "implementer: Sonnet, medium; covers the tools",
+            "implementer: Opus, medium; skills, map",
+        ])
+
+    def test_a_plain_opus_who_row_still_escalates(self):
+        self.write_not_escalated_plan()
+        _code, output = self.step_check("3", plan=NOT_ESCALATED_PLAN_PATH)
+        found = self.implementer(output)
+        self.assertEqual((found[4], found[5]), ("opus, medium (default)", "ok"))
+        self.assertIn("implementer escalated (its Who does what row)", output)
+
+    def test_saved_design_parts_in_bold_and_backticks_are_read(self):
+        self.write_not_escalated_plan()
+        _code, output = self.step_check("4", plan=NOT_ESCALATED_PLAN_PATH)
+        found = self.implementer(output)
+        self.assertEqual((found[4], found[5]), ("opus, medium (part 1 of 2)", "ok"))
+        self.assertIn("part 2 of 2 (sonnet, medium)", output)
+        md = "## Parts\n\n1. **implementer: Opus, medium (`implementer.escalate`).** Covers a.\n" \
+             "2. **implementer: Sonnet, medium.** Covers b.\n" \
+             "3. `implementer: Opus, medium (implementer.escalate)` — skills, map\n"
+        self.assertEqual(model_check.design_parts(md), [
+            "implementer: Opus, medium; Covers a.",
+            "implementer: Sonnet, medium; Covers b.",
+            "implementer: Opus, medium; skills, map",
+        ])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1343,6 +1343,16 @@ class TestModelRules(unittest.TestCase):
                 self.assertIn("- **Parts**", _section(DESIGNER, heading))
         self.assertIn("part N of M", IMPLEMENTER.read_text(encoding="utf-8"))
 
+    def test_the_skills_pass_the_step(self):
+        self.assertIn("`--step <plan> <N>`", _paragraph(ADD_FEATURE, "**A step's Model line.**"))
+        self.assertIn("with the same flags", _paragraph(ADD_FEATURE, "**Check the models.**"))
+        self.assertIn("--step <plan> <N>", _section(SESSIONS, "## Process escapes: review recent sessions"))
+        run = subprocess.run(
+            [sys.executable, str(MODEL_CHECK), "--help"],
+            cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=True,
+        )
+        self.assertIn("--step PLAN N", run.stdout)
+
 
 ATTRIBUTION_RULE = (
     "Where `.claude/devflow.json` sets `\"attribution\": \"none\"`, no commit or PR description "
