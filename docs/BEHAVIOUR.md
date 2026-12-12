@@ -36,7 +36,7 @@ Each entry is one line the user would recognise, **every surface** it appears on
 | Session start | `docs/behaviour/session-start.md` | SS-01 to SS-12 |
 | CI check | `docs/behaviour/ci-check.md` | CK-01 to CK-10 |
 | Process-escape review | `docs/behaviour/process-escape-review.md` | PE-01 to PE-05 |
-| Workflow skills: the pipeline | `docs/behaviour/workflow-pipeline.md` | WF-01 to WF-08, WF-11, WF-20, WF-26, WF-37, WF-40 to WF-45, WF-47, WF-52 to WF-54, WF-57 |
+| Workflow skills: the pipeline | `docs/behaviour/workflow-pipeline.md` | WF-01 to WF-08, WF-11, WF-20, WF-26, WF-37, WF-40 to WF-45, WF-47, WF-52 to WF-54, WF-57 to WF-59 |
 | Workflow skills: models, the board and parts | `docs/behaviour/workflow-models.md` | WF-15 to WF-19, WF-23 |
 | Workflow skills: running the plan | `docs/behaviour/workflow-plan-runs.md` | WF-22, WF-27, WF-29, WF-32, WF-39, WF-56 |
 | Workflow skills: the project manager | `docs/behaviour/workflow-manage-project.md` | WF-09, WF-21, WF-24 to WF-25, WF-46, WF-51, WF-55 |
@@ -71,6 +71,7 @@ A process rule broken by a session (not a bug in the product) gets one line here
 - e7d0d64, 6954c80: five `review-ui` files (`SKILL.md` and `references/app.md`, `build.md`, `game.md`, `motion.md`) were written with LF endings and stayed LF in the working tree, against the repository's CRLF rule. Now stopped locally by `tests/test_skills.py::TestSkillFiles::test_every_skill_file_has_crlf_endings` (WF-13).
 - 2026-11-09 (step 1's session review): the review reported about 12 sessions as skipping the CI check first, but each had seen "CI on HEAD" in the SessionStart hook's output, which `tools/session_extract.py` dropped with every `attachment` record. Now stopped by the extract's `H` line and `manage-project`'s "Process escapes: review recent sessions" wording that the SessionStart `H` line counts as the CI check on HEAD (PE-01, `tests/test_session_extract.py::HookOutput`).
 - 2026-11-09 (step 1's session review, P2): 7 of 36 coding sessions did a plan step by hand, with no skill and no agents (e.g. `6fde9fb`, `b7fa66a`). Now stopped by wording: `/devflow:next-step` runs a step only through the skill its Who does what row names, and the continue prompt in `templates/PROMPTS.md` and `templates/STATUS.md` says to never do a step by hand; map entry WF-22.
+- 2026-12-01 to 2026-12-05 (step 104's session review): the orchestrator did the work itself 5 times in 3 sessions. It edited `.claude/devflow.json` and `.claude/devflow.md` after the maintainer's "go" (`4e23fe08`, steps 55 and 8). It converted an implementer's LF file to CRLF with a `python -c` rewrite, after the implementer's `sed -i`, `python -c`, `unix2dos` and .NET attempts were refused (`4e23fe08`, step 9), and was refused once more trying `Get-Content | Set-Content` (`0fbfe387`). It located and read step 40's code with no locator call (`c32bf66f`). Files the implementer creates came out LF, and nobody had an allowed way to fix them. Now stopped by wording: the sentence "A fix found after the implementer's report, …" at the end of "You are the orchestrator" in `add-feature` and `fix-bug` (`tests/test_skills.py::TestOrchestratorHandsBack`, WF-58); and by `tools/line_endings.py`, which the implementer runs before each verify run (`tests/test_line_endings.py`, `tests/test_skills.py::TestLineEndingsScript`, WF-59).
 
 ---
 

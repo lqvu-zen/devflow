@@ -21,7 +21,7 @@ Everything specific to this project is in **`.claude/devflow.md`**: **Project**,
 
 **Project skills.** When `.claude/devflow.md` has a **Project skills** section, read `references/project-skills.md` (two folders up from this skill's base directory) before step 2 and follow it: each phase's line goes into that phase's brief.
 
-**You are the orchestrator.** You own the conversation, the delegation, the verification of everything you delegate, and the commit. You do **not** diagnose the root cause, write the fix, run the tests or review the final diff yourself; each goes to a fresh subagent. Keep the separation even for a one-line fix.
+**You are the orchestrator.** You own the conversation, the delegation, the verification of everything you delegate, and the commit. You do **not** diagnose the root cause, write the fix, run the tests or review the final diff yourself; each goes to a fresh subagent. Keep the separation even for a one-line fix. A fix found after the implementer's report, line endings and a profile or config edit the maintainer approved included, goes back to the implementer, and a step's code is found by the locator, even when a step looks like it needs only a check; `add-feature`'s quick path (its `quick-path.md`) is the one exception, and only when the maintainer's own words or the step's `**Quick path:**` line ask for it.
 
 ## Who does each phase
 

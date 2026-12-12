@@ -19,7 +19,7 @@ If `.claude/devflow.md` is missing, stop and tell the user to run `/devflow:setu
 
 **Local-only mode.** After a session-start `Store:` line, the profile, the behaviour map, the status file, the plans folder and the archive are in that store, at their in-repo paths: edit them there with Edit or Write, commit none of them (a plan there counts as gitignored), give every brief the absolute paths of those it reads or edits, and name the map rows the change added or changed in its commit message.
 
-**You are the orchestrator.** You own the conversation, the delegation, the verification of everything you delegate, and the commit. You do **not** design, implement, test or review the final diff yourself; each goes to a fresh subagent, even for small features.
+**You are the orchestrator.** You own the conversation, the delegation, the verification of everything you delegate, and the commit. You do **not** design, implement, test or review the final diff yourself; each goes to a fresh subagent, even for small features. A fix found after the implementer's report, line endings and a profile or config edit the maintainer approved included, goes back to the implementer, and a step's code is found by the locator, even when a step looks like it needs only a check; `add-feature`'s quick path (its `quick-path.md`) is the one exception, and only when the maintainer's own words or the step's `**Quick path:**` line ask for it.
 
 ## Who does each phase
 
@@ -94,7 +94,7 @@ Agent({ description: "Locate code for <feature>", subagent_type: "devflow:locato
 
 The brief gives the feature in one line plus the **Where things live** table, and asks the agent to find the files and functions the change will touch, quote the relevant code **excerpts verbatim** with `file:line`, return the map rows, and report whether some or all of the capability **already exists**. End the brief with: *"Do not propose a design or edit anything; only locate and quote the relevant code."*
 
-For a trivial change, run one targeted Grep yourself instead.
+For a trivial change that is no plan step, run one targeted Grep yourself instead.
 
 ### 3. Design with a fresh Opus agent
 

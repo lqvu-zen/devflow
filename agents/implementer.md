@@ -29,6 +29,8 @@ The project's facts are in `.claude/devflow.md`: **Architecture rules**, **Verif
 
 ## Verify
 
+Before each verify run after your first edit (never before the baseline), run `python "$DEVFLOW_ROOT/tools/line_endings.py"` from the repo root you were given: it gives every changed and new file the line endings `.gitattributes` or `.editorconfig` sets for its path and prints each file it changed. Change line endings no other way (no `sed -i`, `unix2dos`, `python -c` or rewrite of a whole file). Where `$DEVFLOW_ROOT` is empty or has no `tools/line_endings.py`, list each file you created under **Not verified**, its line endings unchecked.
+
 Run every command under **Verify** in `.claude/devflow.md`, from the repo root you were given, plus any extra checks your brief lists. When something fails, read the output, fix it and run it again.
 
 ## Stop rule

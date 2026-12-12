@@ -2887,6 +2887,49 @@ class TestTestsNameTheBreak(unittest.TestCase):
         self.assertNotIn("genuinely covers the bug", FIX_BUG.read_text(encoding="utf-8"))
 
 
+ORCHESTRATOR_LEAD = "**You are the orchestrator.**"
+QUICK_PATH_CLAUSE = ("`add-feature`'s quick path (its `quick-path.md`) is the one exception, and only when the "
+                     "maintainer's own words or the step's `**Quick path:**` line ask for it.")
+ORCHESTRATOR_HANDS_BACK = ("A fix found after the implementer's report, line endings and a profile or config edit "
+                           "the maintainer approved included, goes back to the implementer, and a step's code is "
+                           "found by the locator, even when a step looks like it needs only a check; `add-feature`'s "
+                           "quick path (its `quick-path.md`) is the one exception, and only when the maintainer's "
+                           "own words or the step's `**Quick path:**` line ask for it.")
+
+
+class TestOrchestratorHandsBack(unittest.TestCase):
+    def test_every_skill_stating_the_orchestrator_rule_hands_fixes_back_in_the_same_words(self):
+        stating = [path for path in _skill_mds() if ORCHESTRATOR_LEAD in _reattached_text(path)]
+        self.assertTrue({ADD_FEATURE, FIX_BUG} <= set(stating))
+        for path in stating:
+            with self.subTest(skill=path.parent.name):
+                self.assertEqual(_reattached_text(path).count(ORCHESTRATOR_HANDS_BACK), 1)
+                paragraph = _paragraph(path, ORCHESTRATOR_LEAD)
+                self.assertTrue(paragraph.endswith(ORCHESTRATOR_HANDS_BACK))
+                self.assertTrue(paragraph.endswith(QUICK_PATH_CLAUSE))
+
+    def test_the_one_grep_is_for_work_that_is_no_plan_step(self):
+        self.assertIn("For a trivial change that is no plan step, run one targeted Grep yourself instead.",
+                      _subsection(ADD_FEATURE, "### 2."))
+
+    def test_the_session_review_carries_the_hand_back(self):
+        self.assertIn("a fix found after the implementer's report goes back to it, and a step's code is found "
+                      "by the locator", SESSIONS.read_text(encoding="utf-8"))
+
+
+class TestLineEndingsScript(unittest.TestCase):
+    def test_the_implementer_runs_the_script_before_each_verify_run(self):
+        verify = _section(IMPLEMENTER, "## Verify")
+        for phrase in ('`python "$DEVFLOW_ROOT/tools/line_endings.py"`', "Before each verify run",
+                       "never before the baseline"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, verify)
+        self.assertLess(verify.index("tools/line_endings.py"), verify.index("Run every command under **Verify**"))
+        helped = subprocess.run([sys.executable, str(ROOT / "tools" / "line_endings.py"), "--help"],
+                                capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(helped.returncode, 0)
+
+
 MAP_ROW = re.compile(r"^\| \*\*([A-Z]+-\d+)\*\*", re.MULTILINE)
 
 
