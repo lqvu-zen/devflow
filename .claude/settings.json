@@ -83,6 +83,8 @@
       "PowerShell(python C:\\Users\\Admin\\AppData\\Local\\Temp\\claude\\*)",
       "PowerShell(python \"C:\\Users\\Admin\\AppData\\Local\\Temp\\claude\\*)",
       "Edit(/.claude/skills/run-evals/**)",
+      "Edit(/tests/test_skills.py)",
+      "Edit(/docs/plans/release-0.4.0.md)",
       "PowerShell(python -I \"C:\\Users\\Admin\\AppData\\Local\\Temp\\claude\\*)",
       "Bash(python tools/review_diff.py*)",
       "Bash(python D:/Projects/devflow/tools/review_diff.py*)",
