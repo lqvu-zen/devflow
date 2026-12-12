@@ -1052,6 +1052,248 @@ def plugin_repo(root: Path, line: str) -> None:
                 f"---\nname: trigger-y-1-fires\n{line}\n---\n\nDo it.\n")
 
 
+README_LINES = [
+    "# tally",
+    "",
+    "Recorded runs:",
+    "",
+    "| Date | Suite | Result | Cost |",
+    "|---|---|---|---|",
+    "| 2026-10-22 | trigger (24 cases, 1 run each) | 23 pass | $2.94 |",
+    "| 2026-10-27 | behaviour (26 cases, 1 run each, Sonnet judge) | 20 pass | $11.48 |",
+]
+
+
+class TestRecordRow(_SelectRepo):
+    ROW_FLAGS = ["--step", "101", "--model", "default model", "--claude-version", "2.1.329"]
+
+    def setUp(self):
+        super().setUp()
+        self.out = Path(tempfile.mkdtemp(prefix="devflow-readme-"))
+        self.addCleanup(shutil.rmtree, self.out, True)
+        self.readme = self.out / "README.md"
+        self.head7 = self.repo.git("rev-parse", "HEAD")[:7]
+
+    def readme_bytes(self, ending: str, tail: list[str] | None = None) -> bytes:
+        text = "".join(line + ending for line in README_LINES + (tail or []))
+        return text.encode("utf-8")
+
+    def run_record(self, *args: Path | str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sys.executable, str(SELECT_PATH), "record", *map(str, args),
+             "--repo", self.repo_path, "--readme", str(self.readme)],
+            capture_output=True, text=True, encoding="utf-8")
+
+    def two_clean_cases(self) -> Path:
+        return result_file(self.tmp, [
+            result_case("release-plain", run(), run()),
+            result_case("add-feature-plain", run(), run()),
+        ])
+
+    def passes_path(self) -> Path:
+        return self.tmp / "evals" / "passes.json"
+
+    def test_the_row_lands_after_the_last_table_row_with_lf(self):
+        before = self.readme_bytes("\n")
+        self.readme.write_bytes(before)
+        completed = self.run_record(self.two_clean_cases(), "--jobs", "1", *self.ROW_FLAGS,
+                                    "--judge", "Sonnet")
+        self.assertEqual(0, completed.returncode, completed.stdout + completed.stderr)
+        self.assertIn("row added to README.md", completed.stdout)
+        row = ("| 2026-11-05 | behaviour (2 cases, 2 runs each, `-j 1`, Sonnet judge), default model, "
+               f"WSL, Claude Code 2.1.329; step 101, on `{self.head7}` | 2 pass | $0.40 |")
+        self.assertEqual(before + (row + "\n").encode("utf-8"), self.readme.read_bytes())
+
+    def test_the_row_lands_after_the_last_table_row_with_crlf(self):
+        before = self.readme_bytes("\r\n")
+        self.readme.write_bytes(before)
+        completed = self.run_record(self.two_clean_cases(), "--jobs", "1", *self.ROW_FLAGS,
+                                    "--judge", "Sonnet")
+        self.assertEqual(0, completed.returncode, completed.stdout + completed.stderr)
+        row = ("| 2026-11-05 | behaviour (2 cases, 2 runs each, `-j 1`, Sonnet judge), default model, "
+               f"WSL, Claude Code 2.1.329; step 101, on `{self.head7}` | 2 pass | $0.40 |")
+        after = self.readme.read_bytes()
+        self.assertEqual(before + (row + "\r\n").encode("utf-8"), after)
+        self.assertNotIn(b"\n", after.replace(b"\r\n", b""))
+
+    def test_the_row_lands_before_prose_that_follows_the_table(self):
+        before = self.readme_bytes("\r\n", ["", "More text.", "| not part of the table |"])
+        self.readme.write_bytes(before)
+        completed = self.run_record(self.two_clean_cases(), "--jobs", "1", *self.ROW_FLAGS)
+        self.assertEqual(0, completed.returncode, completed.stdout + completed.stderr)
+        lines = self.readme.read_bytes().decode("utf-8").split("\r\n")
+        self.assertEqual(README_LINES[-1], lines[len(README_LINES) - 1])
+        self.assertTrue(lines[len(README_LINES)].startswith("| 2026-11-05 | behaviour (2 cases, "))
+        self.assertNotIn("Sonnet judge", lines[len(README_LINES)])
+        self.assertEqual(["", "More text.", "| not part of the table |", ""],
+                         lines[len(README_LINES) + 1:])
+
+    def test_a_table_at_the_end_with_no_final_newline_gets_one(self):
+        before = self.readme_bytes("\r\n")[:-2]
+        self.readme.write_bytes(before)
+        completed = self.run_record(self.two_clean_cases(), "--jobs", "1", *self.ROW_FLAGS)
+        self.assertEqual(0, completed.returncode, completed.stdout + completed.stderr)
+        after = self.readme.read_bytes()
+        self.assertTrue(after.startswith(before + b"\r\n| 2026-11-05 | behaviour"))
+        self.assertNotIn(b"\n", after.replace(b"\r\n", b""))
+
+    def test_without_the_row_flags_the_readme_is_never_opened(self):
+        for readme in (None, b"no table here\n", self.readme_bytes("\n")):
+            with self.subTest(readme=readme):
+                if readme is None:
+                    self.readme.unlink(missing_ok=True)
+                else:
+                    self.readme.write_bytes(readme)
+                completed = self.run_record(self.two_clean_cases(), "--jobs", "1")
+                self.assertEqual(0, completed.returncode, completed.stdout + completed.stderr)
+                self.assertNotIn("row added", completed.stdout)
+                self.assertEqual(readme is not None, self.readme.exists())
+                if readme is not None:
+                    self.assertEqual(readme, self.readme.read_bytes())
+
+    def test_some_row_flags_without_the_others_write_nothing(self):
+        before = self.readme_bytes("\n")
+        self.readme.write_bytes(before)
+        passes_before = self.passes_path().read_bytes()
+        for flags in (["--step", "101"], ["--step", "101", "--model", "x"],
+                      ["--model", "x", "--claude-version", "2.1.1"]):
+            with self.subTest(flags=flags):
+                completed = self.run_record(self.two_clean_cases(), *flags)
+                self.assertEqual(2, completed.returncode)
+                self.assertIn("go together", completed.stdout)
+                self.assertEqual(before, self.readme.read_bytes())
+                self.assertEqual(passes_before, self.passes_path().read_bytes())
+
+    def test_a_missing_or_tableless_readme_is_an_error_that_writes_nothing(self):
+        passes_before = self.passes_path().read_bytes()
+        for readme in (None, b"# tally\n\nRecorded runs:\n\nnothing yet\n", b"# tally\n| a |\n"):
+            with self.subTest(readme=readme):
+                if readme is None:
+                    self.readme.unlink(missing_ok=True)
+                else:
+                    self.readme.write_bytes(readme)
+                completed = self.run_record(self.two_clean_cases(), "--jobs", "1",
+                                            *self.ROW_FLAGS)
+                self.assertEqual(2, completed.returncode, completed.stdout)
+                self.assertEqual(passes_before, self.passes_path().read_bytes())
+                if readme is not None:
+                    self.assertEqual(readme, self.readme.read_bytes())
+
+    def test_a_refused_case_adds_no_row(self):
+        before = self.readme_bytes("\n")
+        self.readme.write_bytes(before)
+        path = result_file(self.tmp, [result_case("ghost-case", run()),
+                                      result_case("release-plain", run())])
+        completed = self.run_record(path, *self.ROW_FLAGS)
+        self.assertEqual(1, completed.returncode, completed.stdout)
+        self.assertIn("no row:", completed.stdout)
+        self.assertEqual(before, self.readme.read_bytes())
+
+    def test_nothing_recorded_or_reported_adds_no_row(self):
+        before = self.readme_bytes("\n")
+        self.readme.write_bytes(before)
+        path = result_file(self.tmp, [])
+        completed = self.run_record(path, *self.ROW_FLAGS)
+        self.assertEqual(0, completed.returncode, completed.stdout)
+        self.assertIn("no row:", completed.stdout)
+        self.assertEqual(before, self.readme.read_bytes())
+
+    def test_a_pending_rerun_adds_no_row_until_it_is_named_not_run(self):
+        before = self.readme_bytes("\n")
+        self.readme.write_bytes(before)
+        path = result_file(self.tmp, [result_case("release-plain", run(0.5)),
+                                      result_case("add-feature-plain", run())])
+        completed = self.run_record(path, *self.ROW_FLAGS)
+        self.assertEqual(0, completed.returncode, completed.stdout + completed.stderr)
+        self.assertIn("no row: rerun pending for `release-plain`", completed.stdout)
+        self.assertNotIn("row added", completed.stdout)
+        self.assertEqual(before, self.readme.read_bytes())
+        again = self.run_record(path, *self.ROW_FLAGS, "--not-run", "release-plain")
+        self.assertEqual(0, again.returncode, again.stdout + again.stderr)
+        self.assertIn("row added to README.md", again.stdout)
+        self.assertIn("rerun not run: `release-plain`",
+                      self.readme.read_bytes().decode("utf-8").splitlines()[-1])
+
+    def test_an_empty_result_file_with_not_run_does_not_crash(self):
+        before = self.readme_bytes("\n")
+        self.readme.write_bytes(before)
+        path = result_file(self.tmp, [])
+        completed = self.run_record(path, *self.ROW_FLAGS, "--not-run", "release-plain")
+        self.assertEqual(0, completed.returncode, completed.stdout + completed.stderr)
+        self.assertIn("no row:", completed.stdout)
+        self.assertEqual(before, self.readme.read_bytes())
+
+    def test_every_clause_shows_and_an_empty_clause_does_not(self):
+        self.readme.write_bytes(self.readme_bytes("\n"))
+        path = result_file(self.tmp, [
+            result_case("release-plain", run()),
+            result_case("release-other", run(), run(0.5)),
+            result_case("fix-bug-plain", run(0.5), run(0.5)),
+            result_case("add-feature-plain", run(error="timeout")),
+        ])
+        completed = self.run_record(path, "--jobs", "2", *self.ROW_FLAGS,
+                                    "--not-run", "add-feature-ui, release-other",
+                                    "--budget-not-run", "trigger-release-1-fires,fix-bug-plain2")
+        self.assertEqual(0, completed.returncode, completed.stdout + completed.stderr)
+        added = self.readme.read_bytes().decode("utf-8").splitlines()[-1]
+        self.assertEqual(
+            "| 2026-11-05 | behaviour (4 cases, 1 to 2 runs each, `-j 2`), default model, WSL, "
+            f"Claude Code 2.1.329; step 101, on `{self.head7}` | 1 pass; "
+            "failing `fix-bug-plain` (runs 1 and 2 scored 0.5 and 0.5); "
+            "skipped `add-feature-plain` (run 1 has an error); "
+            "rerun not run: `release-other`, `add-feature-ui`; "
+            "not run (budget): `trigger-release-1-fires`, `fix-bug-plain2` | $0.60 |", added)
+
+    def test_a_row_with_only_passes_has_no_empty_clause(self):
+        self.readme.write_bytes(self.readme_bytes("\n"))
+        completed = self.run_record(self.two_clean_cases(), *self.ROW_FLAGS,
+                                    "--platform", "Linux")
+        self.assertEqual(0, completed.returncode, completed.stdout + completed.stderr)
+        added = self.readme.read_bytes().decode("utf-8").splitlines()[-1]
+        self.assertIn("`-j 2`), default model, Linux, Claude Code 2.1.329;", added)
+        self.assertTrue(added.endswith("| 2 pass | $0.40 |"), added)
+        self.assertNotIn("; ;", added)
+
+    def test_several_suites_join_and_the_cost_sums_both_costs(self):
+        self.readme.write_bytes(self.readme_bytes("\n"))
+        with_cost = {"score": 1, "passed": True, "error": None, "skippedPaidGraders": False,
+                     "costUsd": 1.0, "judgeCostUsd": 0.25}
+        judge_only = {"score": 1, "passed": True, "error": None, "skippedPaidGraders": False,
+                      "judgeCostUsd": 0.5}
+        path = result_file(self.tmp, [
+            result_case("release-plain", with_cost, judge_only),
+            result_case("trigger-release-1-fires", {"score": 1, "passed": True, "error": None,
+                                                    "skippedPaidGraders": False,
+                                                    "costUsd": 0.01}),
+        ])
+        completed = self.run_record(path, *self.ROW_FLAGS)
+        self.assertEqual(0, completed.returncode, completed.stdout + completed.stderr)
+        added = self.readme.read_bytes().decode("utf-8").splitlines()[-1]
+        self.assertIn("| behaviour + trigger (2 cases, 1 to 2 runs each,", added)
+        self.assertTrue(added.endswith("| $1.51 |"), added)
+
+    def test_no_recorded_cost_says_so(self):
+        self.readme.write_bytes(self.readme_bytes("\n"))
+        bare = {"score": 1, "passed": True, "error": None, "skippedPaidGraders": False}
+        path = result_file(self.tmp, [result_case("release-plain", bare)])
+        completed = self.run_record(path, *self.ROW_FLAGS)
+        self.assertEqual(0, completed.returncode, completed.stdout + completed.stderr)
+        added = self.readme.read_bytes().decode("utf-8").splitlines()[-1]
+        self.assertTrue(added.endswith("| 1 pass | not recorded |"), added)
+
+    def test_the_default_readme_is_the_repos_own(self):
+        own = self.tmp / "README.md"
+        own.write_bytes(self.readme_bytes("\n"))
+        self.repo.git("add", "-A")
+        self.repo.git("commit", "-q", "-m", "Readme with a table")
+        path = self.two_clean_cases()
+        completed = subprocess.run(
+            [sys.executable, str(SELECT_PATH), "record", str(path), *self.ROW_FLAGS,
+             "--repo", self.repo_path], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(0, completed.returncode, completed.stdout + completed.stderr)
+        self.assertIn("| 2 pass | $0.40 |", own.read_text(encoding="utf-8"))
+
+
 class TestEvalFiles(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

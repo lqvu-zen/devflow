@@ -502,6 +502,30 @@ class RecordResult(NamedTuple):
     retried: dict[str, str]
     reruns: list[tuple[str, str]]
     failing: list[str]
+    head: str = ""
+    date: str | None = None
+    runs_per_case: dict | None = None
+    suites: list | None = None
+    cost: float | None = None
+
+
+def amount(value) -> float | None:
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    return None
+
+
+def runs_cost(runs: list) -> float | None:
+    total = None
+    for item in runs:
+        if not isinstance(item, dict):
+            continue
+        cost = amount(item.get("costUsd"))
+        judge = amount(item.get("judgeCostUsd"))
+        if cost is None and judge is None:
+            continue
+        total = (total or 0.0) + (judge if cost is None else cost)
+    return total
 
 
 def record(repo: str | Path, result_paths: list[str | Path]) -> RecordResult:
@@ -510,9 +534,11 @@ def record(repo: str | Path, result_paths: list[str | Path]) -> RecordResult:
     head = git(repo, "rev-parse", "HEAD").strip()
     cache: dict = {}
     dirty = changed_paths(repo, head, cache) or set()
-    result = RecordResult({}, [], [], {}, [], [])
+    result = RecordResult({}, [], [], {}, [], [], head, None, {}, [], None)
     gathered: dict[str, list[dict]] = {}
     dates: dict[str, str] = {}
+    every_date: list[str] = []
+    every_cost: list[float] = []
     for result_path in result_paths:
         data = json.loads(Path(result_path).read_text(encoding="utf-8"))
         if data.get("schemaVersion") != 1:
@@ -524,10 +550,22 @@ def record(repo: str | Path, result_paths: list[str | Path]) -> RecordResult:
             result.refused.append(
                 f"{result_path}: startedAt {data.get('startedAt')!r} is not YYYY-MM-DD")
             continue
+        every_date.append(date)
         for entry in data.get("cases", []):
             name = entry.get("name", "")
-            gathered.setdefault(name, []).extend(entry.get("arms", {}).get("with", []))
+            arms = entry.get("arms", {})
+            gathered.setdefault(name, []).extend(arms.get("with", []))
             dates[name] = max(date, dates.get(name, date))
+            for runs in arms.values():
+                spent = runs_cost(runs if isinstance(runs, list) else [])
+                if spent is not None:
+                    every_cost.append(spent)
+    result = result._replace(
+        date=max(every_date) if every_date else None,
+        cost=sum(every_cost) if every_cost else None,
+        runs_per_case={name: len(runs) for name, runs in gathered.items()},
+        suites=sorted({cases[name].suite if name in cases else "behaviour"
+                       for name in gathered}))
     for name, runs in gathered.items():
         case = cases.get(name)
         verdict, reason = case_verdict(runs, case.suite if case else "behaviour")
@@ -570,6 +608,99 @@ def write_passes(repo: str | Path, passes: dict[str, dict]) -> None:
     try:
         with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as stream:
             stream.write(text)
+        os.replace(temp, target)
+    except BaseException:
+        if os.path.exists(temp):
+            os.unlink(temp)
+        raise
+
+
+def csv_names(raw: str | None) -> list[str]:
+    return [item.strip() for item in (raw or "").split(",") if item.strip()]
+
+
+def runs_each(counts: dict) -> str:
+    low, high = min(counts.values()), max(counts.values())
+    word = "run" if high == 1 else "runs"
+    return f"{low} {word} each" if low == high else f"{low} to {high} {word} each"
+
+
+def with_reason(note: str) -> str:
+    name, _, reason = note.partition(": ")
+    return f"`{name}` ({reason})"
+
+
+def quoted(names: list[str]) -> str:
+    return ", ".join(f"`{name}`" for name in names)
+
+
+def row_text(result: RecordResult, jobs: int, step: str, model: str, version: str,
+             platform: str = "WSL", judge: str | None = None,
+             not_run: list[str] | None = None,
+             budget_not_run: list[str] | None = None) -> str:
+    counts = result.runs_per_case or {}
+    suite = " + ".join(result.suites or []) or "behaviour"
+    noun = "case" if len(counts) == 1 else "cases"
+    inside = [f"{len(counts)} {noun}", runs_each(counts), f"`-j {jobs}`"]
+    if judge:
+        inside.append(f"{judge} judge")
+    setting = f"{suite} ({', '.join(inside)}), {model}, {platform}, Claude Code {version}"
+    where = f"step {step}, on `{result.head[:7]}`"
+    parts = [f"{len(result.recorded)} pass"]
+    if result.failing:
+        parts.append("failing " + ", ".join(with_reason(note) for note in result.failing))
+    if result.skipped:
+        parts.append("skipped " + ", ".join(with_reason(note) for note in result.skipped))
+    waiting = []
+    for name in [name for name, _ in result.reruns] + list(not_run or []):
+        if name not in waiting:
+            waiting.append(name)
+    if waiting:
+        parts.append("rerun not run: " + quoted(waiting))
+    if budget_not_run:
+        parts.append("not run (budget): " + quoted(budget_not_run))
+    cost = "not recorded" if result.cost is None else f"${result.cost:.2f}"
+    return f"| {result.date} | {setting}; {where} | {'; '.join(parts)} | {cost} |"
+
+
+def line_ending(line: bytes) -> bytes:
+    return line[len(line.rstrip(b"\r\n")):]
+
+
+def readme_with_row(readme: str | Path, row: str) -> bytes:
+    path = Path(readme)
+    if not path.is_file():
+        raise ValueError(f"{path} does not exist")
+    lines = path.read_bytes().splitlines(keepends=True)
+    start = next((number for number, line in enumerate(lines)
+                  if line.rstrip(b"\r\n") == b"Recorded runs:"), None)
+    if start is None:
+        raise ValueError(f"{path} has no `Recorded runs:` line")
+    first = next((number for number in range(start + 1, len(lines))
+                  if lines[number].startswith(b"|")), None)
+    if first is None:
+        raise ValueError(f"{path} has no table after `Recorded runs:`")
+    last = first
+    while last + 1 < len(lines) and lines[last + 1].startswith(b"|"):
+        last += 1
+    ending = line_ending(lines[last])
+    new = row.encode("utf-8")
+    if ending:
+        new += ending
+    else:
+        lines[last] += next((line_ending(lines[number])
+                             for number in range(last - 1, start, -1)
+                             if line_ending(lines[number])), b"\n")
+    lines.insert(last + 1, new)
+    return b"".join(lines)
+
+
+def write_bytes(target: str | Path, data: bytes) -> None:
+    target = Path(target)
+    handle, temp = tempfile.mkstemp(dir=target.parent, prefix="readme-", suffix=".tmp")
+    try:
+        with os.fdopen(handle, "wb") as stream:
+            stream.write(data)
         os.replace(temp, target)
     except BaseException:
         if os.path.exists(temp):
@@ -629,6 +760,14 @@ def main(argv: list[str] | None = None) -> int:
     keep.add_argument("results", nargs="+")
     keep.add_argument("--jobs", type=int, default=2)
     keep.add_argument("--repo", default=".")
+    keep.add_argument("--step")
+    keep.add_argument("--model")
+    keep.add_argument("--claude-version")
+    keep.add_argument("--platform", default="WSL")
+    keep.add_argument("--judge")
+    keep.add_argument("--not-run")
+    keep.add_argument("--budget-not-run")
+    keep.add_argument("--readme")
     args = parser.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -636,12 +775,41 @@ def main(argv: list[str] | None = None) -> int:
         if args.action == "select":
             print_selection(args.repo, args.release, args.runs, args.jobs, args.each)
             return 0
+        given = [args.step, args.model, args.claude_version]
+        if any(given) and not all(given):
+            print("eval_select record: --step, --model and --claude-version go together")
+            return 2
         result = record(args.repo, args.results)
+        readme = Path(args.readme) if args.readme else Path(args.repo) / "README.md"
+        updated = None
+        no_row = None
+        if all(given):
+            reported = (result.recorded or result.skipped or result.reruns
+                        or result.failing)
+            pending = [name for name, _ in result.reruns
+                       if name not in csv_names(args.not_run)]
+            if result.refused:
+                no_row = "no row: a case was refused"
+            elif not reported:
+                no_row = "no row: nothing was recorded or reported"
+            elif pending:
+                no_row = "no row: rerun pending for " + quoted(pending)
+            else:
+                row = row_text(result, args.jobs, args.step, args.model,
+                               args.claude_version, args.platform, args.judge,
+                               csv_names(args.not_run), csv_names(args.budget_not_run))
+                updated = readme_with_row(readme, row)
         if result.recorded:
             passes = load_passes(args.repo)
             passes.update(result.recorded)
             write_passes(args.repo, passes)
+        if updated is not None:
+            write_bytes(readme, updated)
         print_record(args.repo, result, args.jobs)
+        if updated is not None:
+            print("row added to README.md")
+        if no_row:
+            print(no_row)
         return 1 if result.refused else 0
     except GitError as error:
         print(f"eval_select {args.action}: {error}")

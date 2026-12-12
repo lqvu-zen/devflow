@@ -43,7 +43,7 @@ Each entry is one line the user would recognise, **every surface** it appears on
 | Workflow skills: skill files and plugins | `docs/behaviour/workflow-skill-files.md` | WF-10, WF-12 to WF-14, WF-28, WF-30 to WF-31, WF-33 to WF-36, WF-38, WF-48 to WF-50 |
 | Setup and templates | `docs/behaviour/setup-and-templates.md` | TP-01 to TP-17 |
 | UI review | `docs/behaviour/ui-review.md` | UI-01 to UI-08 |
-| Evals | `docs/behaviour/evals.md` | EV-01 to EV-08 |
+| Evals | `docs/behaviour/evals.md` | EV-01 to EV-09 |
 
 ## Escapes
 

@@ -2163,7 +2163,9 @@ RUN_EVALS_SECTIONS = {
         "A `Usage limit:` line stops the loop",
     ),
     "## 7. Record, and the commit": (
-        "`python3 tools/eval_select.py record <every result file> --jobs <J>`",
+        "`python3 tools/eval_select.py record <every result file> --jobs <J> --step <N> --model <model> --claude-version <version from claude --version>`",
+        "prints `row added to README.md` or `no row:`",
+        "Check the row `record` added",
         "a glob becomes one command per rerun case it covers",
         "Run no other rerun",
         "`add-feature`'s \"6. Commit and push\"",
