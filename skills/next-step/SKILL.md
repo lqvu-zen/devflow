@@ -49,7 +49,7 @@ The mode is on only when the maintainer's own words in this session say to decid
 
 While it is on, the session takes, in the maintainer's place: the design stop (the design as returned, no turn ended to ask); a Gate that says "at the design stop" or "before implementation" (the design saved as at that Gate, then built); each of the designer's open questions (the option on its `Recommended:` line); the code-commit yes.
 
-It still stops, as written, at the stop rules, a red CI run, a question whose line is `Recommended: none` or missing, a question a Standing rule or a Gate other than a design-stop Gate gives the maintainer (the version number, a human action), any other Gate, a release, and any question of the session's own. At a design-stop Gate it stops as that Gate says; elsewhere its row says the question, ending "see Tried".
+It still stops, as written, at the stop rules, a red CI run, a file outside the step's Files line, even one the design names, a question whose line is `Recommended: none` or missing, a question a Standing rule or a Gate other than a design-stop Gate gives the maintainer (the version number, a human action), any other Gate, a release, and any question of the session's own. At a design-stop Gate it stops as that Gate says; elsewhere its row says the question, ending "see Tried".
 
 Write each decision taken in the step's Status row, as its last clause before any "see Tried": `decided without asking: (1) <question> → <answer taken>; (2) …`, one numbered clause each, the design stop and the commit yes included, with `/` for any `|`. List them in the report too.
 

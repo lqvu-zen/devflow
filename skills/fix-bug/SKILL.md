@@ -68,7 +68,7 @@ and adds that check in the same commit. The designer names the missing check in 
 
 ## Before you start, and where you stop
 
-**Read your step with one command**, **claim your step**, **check CI on HEAD first**, **commit status and plan edits, never revert them**, **stop at a `**Gate:**` line**, **keep to the step's Files line** and **edit the plan one row at a time** work exactly as in `add-feature` (in this plugin, `skills/add-feature/SKILL.md`, "Before you start, and where you stop"). Read that section and follow it. In short: a step with a Files line edits and commits only those files and asks before touching another (the behaviour map, the area docs, and the plan's own Status row are always allowed).
+**Read your step with one command**, **claim your step**, **check CI on HEAD first**, **commit status and plan edits, never revert them**, **stop at a `**Gate:**` line**, **keep to the step's Files line** and **edit the plan one row at a time** work exactly as in `add-feature` (in this plugin, `skills/add-feature/SKILL.md`, "Before you start, and where you stop"). Read that section and follow it. In short: a step with a Files line edits and commits only those files and asks before touching another (the behaviour map, the area docs, and the plan's own Status row are always allowed). Deciding without asking never widens a Files line, even for a file the design names.
 
 **Lanes.** When the plan's "Parallel lanes and merging" section puts your step in a lane, read it after the claim and follow its "A lane's worktree": every brief gets the worktree's absolute path, and Verify, `review_diff.py`, the commit and the push run there.
 

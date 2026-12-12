@@ -1598,12 +1598,14 @@ DECIDING_TAKES = (
 DECIDING_KEEPS = (
     "the stop rules",
     "a red CI run",
+    "a file outside the step's Files line, even one the design names",
     "a question whose line is `Recommended: none` or missing",
     "a question a Standing rule or a Gate other than a design-stop Gate gives the maintainer (the version number, a human action)",
     "any other Gate",
     "a release",
     "any question of the session's own",
 )
+FILES_LINE_HOLDS = "Deciding without asking never widens a Files line, even for a file the design names."
 DECIDING_RECORD = "`decided without asking: (1) <question> → <answer taken>; (2) …`"
 DESIGNER_RECOMMENDS = (
     "`Recommended: <option>, because <why>`",
@@ -1653,6 +1655,16 @@ class TestDecidingWithoutAsking(unittest.TestCase):
         takes = next(part for part in self.paragraphs if part.startswith("While it is on"))
         self.assertNotIn("Recommended: none", takes)
         self.assertNotIn("any other Gate", takes)
+
+    def test_it_never_widens_a_files_line(self):
+        self.assertIn(FILES_LINE_HOLDS, _paragraph(ADD_FEATURE, "**Keep to the step's Files line.**"))
+        self.assertIn(FILES_LINE_HOLDS, _paragraph(FIX_BUG, "**Read your step with one command**"))
+        self.assertIn(FILES_LINE_HOLDS, _section(FIX_BUG, "## " + BEFORE_YOU_START))
+        for path in (ADD_FEATURE, FIX_BUG):
+            with self.subTest(skill=path.parent.name):
+                self.assertEqual(path.read_text(encoding="utf-8").count(FILES_LINE_HOLDS), 1)
+        takes = next(part for part in self.paragraphs if part.startswith("While it is on"))
+        self.assertNotIn("Files line", takes)
 
     def test_each_decision_is_written_in_the_row_as_the_runner_reads_it(self):
         self.assertIn(DECIDING_RECORD, self.section)
@@ -3116,6 +3128,7 @@ STEP_PLAN_LEAD_IN = "**When the work is a step from a release plan**"
 STEP_CI = "the `CI on HEAD` line `--step` printed"
 STEP_LINES = ("Now:", "HEAD:", "CI on HEAD", "Plan gitignored:", "Models:", "Status row:", "Who does what row:",
               "Order:", "Tried:", "Section:")
+CLAIM_WITHOUT_BUILD = "A step closed without a build is claimed first like any other."
 
 
 class TestStepCommand(unittest.TestCase):
@@ -3128,6 +3141,12 @@ class TestStepCommand(unittest.TestCase):
             with self.subTest(skill.parent.name):
                 self.assertIn(STEP_PASTE, _paragraph(skill, STEP_PLAN_LEAD_IN))
         self.assertIn(STEP_CI, _paragraph(ADD_FEATURE, "**Check CI on HEAD first**"))
+
+    def test_a_step_closed_without_a_build_is_claimed_first(self):
+        self.assertIn(CLAIM_WITHOUT_BUILD, _paragraph(ADD_FEATURE, "**Claim your step before anything else.**"))
+        self.assertEqual(sum(path.read_text(encoding="utf-8").count(CLAIM_WITHOUT_BUILD) for path in _skill_mds()), 1)
+        self.assertIn("**claim your step**", _section(FIX_BUG, "## " + BEFORE_YOU_START))
+        self.assertIn("as in `add-feature`'s \"Before you start, and where you stop\"", _reattached_text(RELEASE))
 
     def test_every_line_the_skill_names_is_printed(self):
         paragraph = _paragraph(ADD_FEATURE, STEP_LEAD_IN)
