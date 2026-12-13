@@ -17,7 +17,7 @@ Every call of a role gets its phase's line: each part (`references/parts.md`) an
 
 - A missing line, or `none`, adds nothing: the brief is as it was without this section.
 - A named skill missing from this session's skill list is left out of the brief, and the report says so.
-- Otherwise the phase's line goes into the brief verbatim, followed by this sentence, verbatim:
+- Otherwise the phase's line, as `brief.py --skills <phase>` prints it, goes into the brief verbatim, followed by this sentence, verbatim:
 
   > Run each skill this line names with the Skill tool, at the point its note says, and use what it returns. Your brief and your instructions win where a skill says otherwise: a read-only agent stays read-only, and no skill widens Edit bounds. Report each skill you ran and what it found, and any you could not run and why.
 

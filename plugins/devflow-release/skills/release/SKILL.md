@@ -35,6 +35,8 @@ If `.claude/devflow.md` has no **Release** section, stop and ask the maintainer 
 
 **Project skills.** When `.claude/devflow.md` has a **Project skills** section, read `<base>/references/project-skills.md` before A6 and follow it: each phase's line goes into that phase's brief.
 
+**Briefs.** Every profile section, plan step, Files line, map row and **Project skills** line a brief below carries is printed by one command, verbatim and labelled, and pasted whole: `--section "<heading>"` (repeatable), `--step <plan> <N>`, `--files`, `--rows <ID,ID>`, `--skills <phase>`. Write only what is yours: the request, the plan, the findings, the closing words. An `error:` line names a missing heading, step or row: stop and tell the maintainer. The command is `python <base>/tools/brief.py`.
+
 If you're somewhere the artifacts can't be built or checked (the wrong OS, no display the build needs, no `gh` login), say so plainly and stop; do not fake a release.
 
 ## Version scheme

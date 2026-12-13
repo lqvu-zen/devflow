@@ -171,12 +171,14 @@ TEMPLATE_BASH = (
     "python /home/ann/.claude/plugins/cache/devflow/devflow/0.4.0/tools/review_diff.py",
     "python /home/ann/.claude/plugins/cache/devflow/devflow/0.4.0/tools/verify.py",
     "python /home/ann/.claude/plugins/cache/devflow/devflow/0.4.0/tools/ci_wait.py",
+    "python /home/ann/.claude/plugins/cache/devflow/devflow/0.4.0/tools/brief.py --step docs/plans/p.md 7 --files",
 )
 REPO_BASH = (
     "python /d/Projects/devflow/tools/model_check.py --board",
     "python /d/Projects/devflow/hooks/session_start.py --step docs/plans/release-0.4.0.md 116",
     'python "D:/Projects/devflow/tools/review_diff.py"',
     'python "D:/Projects/devflow/tools/verify.py"',
+    'python "D:/Projects/devflow/tools/brief.py" --rows WF-01',
     "python D:/Projects/devflow/tools/devflow_checks.py comments",
 )
 COMMON_POWERSHELL = (
@@ -205,11 +207,13 @@ TEMPLATE_POWERSHELL = (
     r"python C:\Users\Ann\.claude\plugins\cache\devflow\devflow\0.4.0\tools\verify.py --timeout 900",
     r"python C:\Users\Ann\.claude\plugins\cache\devflow\devflow\0.4.0\tools\ci_wait.py abc1234 --timeout 300",
     "python C:/Users/Ann/.claude/plugins/cache/devflow/devflow/0.4.0/tools/ci_wait.py",
+    r'python C:\Users\Ann\.claude\plugins\cache\devflow\devflow\0.4.0\tools\brief.py --section "Edit bounds"',
 )
 REPO_POWERSHELL = (
     "python D:/Projects/devflow/tools/plan_runner.py --waived",
     r'python "D:\Projects\devflow\hooks\session_start.py" --step docs/plans/release-0.4.0.md 116',
     r"python D:\Projects\devflow\tools\devflow_checks.py comments",
+    r"python D:\Projects\devflow\tools\brief.py --skills Design",
 )
 SAMPLES = {
     "repo": {"Bash": COMMON_BASH + TEMPLATE_BASH + REPO_BASH,

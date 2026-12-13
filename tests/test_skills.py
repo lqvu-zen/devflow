@@ -94,6 +94,7 @@ SHARED_RULES = {
     "**The implementer's report.**": "The workflow",
     "**Project skills.**": "The project profile",
     "**Local-only mode.**": "The project profile",
+    "**Briefs.**": "The project profile",
 }
 MANAGER_OWNS = "## What you own, and what you never touch"
 MANAGER_PLAN_EDIT_RULE = (
@@ -1118,6 +1119,11 @@ class TestReleaseReachesTheBase(unittest.TestCase):
             ],
         )
 
+    def test_the_release_skill_runs_brief_from_the_base(self):
+        text = _reattached_text(RELEASE)
+        self.assertIn("`python <base>/tools/brief.py`", text)
+        self.assertNotIn("python <plugin>/tools/brief.py", text)
+
     def test_the_skill_stops_without_a_base(self):
         section = _section(RELEASE, BASE_SECTION)
         for phrase in ("devflow base:", "$DEVFLOW_ROOT", "stop", ".claude/devflow.json", "/devflow:setup"):
@@ -1148,10 +1154,14 @@ class TestSharedRules(unittest.TestCase):
 
 MODEL_RULES = (
     "**The model board.**",
-    "**A step's Model line.**",
+    "**Model lines.**",
     "**Parts.**",
-    "**If the `devflow:*` agent types aren't listed**",
     "**Check the models.**",
+)
+MODELS_REFERENCE = ROOT / "references" / "models.md"
+MOVED_MODEL_RULES = (
+    "**A step's Model line.**",
+    "**If the `devflow:*` agent types aren't listed**",
 )
 BOARD_PATH = (
     "**The model board.** `python <plugin>/tools/model_check.py --board` (`tools/` is two folders up "
@@ -1240,6 +1250,14 @@ class TestModelRules(unittest.TestCase):
                 paragraph = _paragraph(ADD_FEATURE, lead_in)
                 self.assertTrue(paragraph.startswith(lead_in), paragraph)
                 self.assertEqual(paragraph, _paragraph(FIX_BUG, lead_in))
+
+    def test_the_moved_model_rules_are_stated_once_in_the_reference(self):
+        self.assertIn("`references/models.md`", _paragraph(ADD_FEATURE, "**Model lines.**"))
+        for lead_in in MOVED_MODEL_RULES:
+            with self.subTest(lead_in):
+                self.assertTrue(_paragraph(MODELS_REFERENCE, lead_in).startswith(lead_in))
+                for path in (ADD_FEATURE, FIX_BUG):
+                    self.assertNotIn(lead_in, path.read_text(encoding="utf-8"))
 
     def test_the_board_rule_is_the_same_words_in_every_delegating_skill(self):
         for path, head in (
@@ -1344,7 +1362,7 @@ class TestModelRules(unittest.TestCase):
         self.assertIn("part N of M", IMPLEMENTER.read_text(encoding="utf-8"))
 
     def test_the_skills_pass_the_step(self):
-        self.assertIn("`--step <plan> <N>`", _paragraph(ADD_FEATURE, "**A step's Model line.**"))
+        self.assertIn("`--step <plan> <N>`", _paragraph(MODELS_REFERENCE, "**A step's Model line.**"))
         self.assertIn("with the same flags", _paragraph(ADD_FEATURE, "**Check the models.**"))
         self.assertIn("--step <plan> <N>", _section(SESSIONS, "## Process escapes: review recent sessions"))
         run = subprocess.run(
@@ -3210,7 +3228,7 @@ class TestBehaviourMap(unittest.TestCase):
 STEP_COMMAND = "`python <plugin>/hooks/session_start.py --step <plan> <N>`"
 STEP_COMMAND_SHORT = "`session_start.py --step <plan> <N>`"
 STEP_LEAD_IN = "**Read your step with one command.**"
-STEP_PASTE = ", as `--step` prints it after `Section:`, "
+STEP_PASTE = ", as `brief.py --step` prints it, "
 STEP_PLAN_LEAD_IN = "**When the work is a step from a release plan**"
 STEP_CI = "the `CI on HEAD` line `--step` printed"
 STEP_LINES = ("Now:", "HEAD:", "CI on HEAD", "Plan gitignored:", "Models:", "Status row:", "Who does what row:",
@@ -3281,6 +3299,54 @@ class TestCiWait(unittest.TestCase):
 
     def test_the_script_exists(self):
         self.assertTrue(CI_WAIT_TOOL.is_file())
+
+
+BRIEFS_LEAD_IN = "**Briefs.**"
+BRIEFS_RULE = (
+    "**Briefs.** Every profile section, plan step, Files line, map row and **Project skills** line a brief below "
+    "carries is printed by one command, verbatim and labelled, and pasted whole: `--section \"<heading>\"` "
+    "(repeatable), `--step <plan> <N>`, `--files`, `--rows <ID,ID>`, `--skills <phase>`. Write only what is "
+    "yours: the request, the plan, the findings, the closing words. An `error:` line names a missing heading, "
+    "step or row: stop and tell the maintainer."
+)
+BRIEF_COMMAND = "`python <plugin>/tools/brief.py`"
+BRIEF_SECTION = re.compile(r"--section (?:\"([^\"]+)\"|([A-Za-z][^\s`\"]*))")
+
+
+def _brief_sections() -> set[str]:
+    paths = [path for root in _skill_roots() for path in root.rglob("*.md")]
+    paths += sorted((ROOT / "references").rglob("*.md"))
+    names = set()
+    for path in paths:
+        for quoted, bare in BRIEF_SECTION.findall(path.read_text(encoding="utf-8")):
+            if not (quoted or bare).startswith("<"):
+                names.add(quoted or bare)
+    return names
+
+
+class TestBriefs(unittest.TestCase):
+    def test_the_rule_is_stated_once_in_its_own_paragraph_in_the_same_words(self):
+        for path in (ADD_FEATURE, FIX_BUG, MANAGE_PROJECT, RELEASE):
+            with self.subTest(skill=path.parent.name):
+                self.assertTrue(_paragraph(path, BRIEFS_LEAD_IN).startswith(BRIEFS_RULE))
+                self.assertEqual(path.read_text(encoding="utf-8").count(BRIEFS_RULE), 1)
+
+    def test_the_skills_run_the_command_from_the_plugin(self):
+        for path in (ADD_FEATURE, FIX_BUG, MANAGE_PROJECT):
+            with self.subTest(skill=path.parent.name):
+                self.assertIn(BRIEF_COMMAND, _paragraph(path, BRIEFS_LEAD_IN))
+
+    def test_the_other_pasting_files_name_the_command(self):
+        for path in (BRAINSTORM, SESSIONS, PROJECT_SKILLS_REFERENCE):
+            with self.subTest(path.relative_to(ROOT).as_posix()):
+                self.assertIn("brief.py", path.read_text(encoding="utf-8"))
+
+    def test_every_section_the_skills_name_is_a_template_heading(self):
+        headings = {line[3:].strip() for line in _reattached_text(TEMPLATES / "devflow.md").splitlines()
+                    if line.startswith("## ")}
+        named = _brief_sections()
+        self.assertIn("Standing rules", named)
+        self.assertEqual(named - headings, set())
 
 
 LOCAL_ONLY_LEAD_IN = "**Local-only mode.**"

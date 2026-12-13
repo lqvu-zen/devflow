@@ -11,9 +11,11 @@ description: 'Invoke this skill for every request to add or improve something th
 
 ## The project profile
 
-Everything specific to this project is in **`.claude/devflow.md`**: **Project**, **Where things live**, **Architecture rules**, **Verify**, **Edit bounds**, **Escalate**, **See it working** and **Design system**. Read it first; the phases below paste its sections by exact heading. Paste **Architecture rules** whole and verbatim wherever a brief below says "the architecture rules".
+Everything specific to this project is in **`.claude/devflow.md`**: **Project**, **Where things live**, **Architecture rules**, **Verify**, **Edit bounds**, **Escalate**, **See it working** and **Design system**. Read it first. Paste **Architecture rules** whole and verbatim wherever a brief below says "the architecture rules".
 
 **Project skills.** When `.claude/devflow.md` has a **Project skills** section, read `references/project-skills.md` (two folders up from this skill's base directory) before step 2 and follow it: each phase's line goes into that phase's brief.
+
+**Briefs.** Every profile section, plan step, Files line, map row and **Project skills** line a brief below carries is printed by one command, verbatim and labelled, and pasted whole: `--section "<heading>"` (repeatable), `--step <plan> <N>`, `--files`, `--rows <ID,ID>`, `--skills <phase>`. Write only what is yours: the request, the plan, the findings, the closing words. An `error:` line names a missing heading, step or row: stop and tell the maintainer. The command is `python <plugin>/tools/brief.py` (`tools/` is two folders up from this skill's base directory).
 
 If `.claude/devflow.md` is missing, stop and tell the user to run `/devflow:setup` first.
 
@@ -36,13 +38,11 @@ If `.claude/devflow.md` is missing, stop and tell the user to run `/devflow:setu
 
 **The model board.** `python <plugin>/tools/model_check.py --board` (`tools/` is two folders up from this skill's base directory) prints each role's model and effort, where each comes from, and what to pass; on every agent call pass exactly what its `pass` column shows for that role (nothing where it shows nothing), and report each line it marks `floor` or `ignored`. Run it before step 2. **Run this skill from the session model the board's `orchestrator` row names.** An area **Escalate** names takes the `implementer.escalate` row; `fix-bug`'s diagnosis takes `designer.diagnosis`.
 
-**A step's Model line.** A plan step may carry `**Model:** <role>: <Model>, <effort>; <why>`, one role per line. `--step <plan> <N>` gives each to the board command; for that step it goes over the board and **Escalate** for that role's rows. A line the command refuses (the locator, reviewer or planner below its pin, `fix-bug`'s diagnosis below Opus, medium) is not followed: say so in the report.
+**Model lines.** When a plan step has a `**Model:**` line, or the `devflow:*` agent types aren't listed, read `references/models.md` (two folders up from this skill's base directory) and follow it.
 
 **Parts.** A plan step's `**Parts:**` lines and the approved design's **Parts** split a phase into several calls, each on its own model and effort: read `references/parts.md` (two folders up from this skill's base directory) and follow it. `--step` reads the step's and a saved design's; add one `--part "<line>"` per part of a design not saved, in order.
 
-**If the `devflow:*` agent types aren't listed**, fall back to `subagent_type: "general-purpose"` with the `model` and `effort` the board command prints for that role, and paste the plugin's `agents/<name>.md` (two folders up from this skill's base directory) at the top of the brief.
-
-**When the work is a step from a release plan** (in the plans folder, `docs/plans/` unless `.claude/devflow.json` names another), paste the whole step section verbatim, from its `### N —` heading to the next heading, as `--step` prints it after `Section:`, into the design, implement and review briefs. That includes its **Needs** and **Done when** lines and its `**Tried:**` line, if it has one. Tell the designer to read Tried and not repeat an approach it lists unless it says why this time is different. The reviewer checks every "Done when" item, and the step isn't finished until each one is met or marked "needs a human".
+**When the work is a step from a release plan** (in the plans folder, `docs/plans/` unless `.claude/devflow.json` names another), paste the whole step section verbatim, from its `### N —` heading to the next heading, as `brief.py --step` prints it, into the design, implement and review briefs. That includes its **Needs** and **Done when** lines and its `**Tried:**` line, if it has one. Tell the designer to read Tried and not repeat an approach it lists unless it says why this time is different. The reviewer checks every "Done when" item, and the step isn't finished until each one is met or marked "needs a human".
 
 ## The behaviour map (`docs/BEHAVIOUR.md`)
 

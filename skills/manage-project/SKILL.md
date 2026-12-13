@@ -11,6 +11,8 @@ The paths: the **status file** is `docs/STATUS.md` and the **plans folder** is `
 
 **Local-only mode.** After a session-start `Store:` line, the profile, the behaviour map, the status file, the plans folder and the archive are in that store, at their in-repo paths: edit them there with Edit or Write, commit none of them (a plan there counts as gitignored), give every brief the absolute paths of those it reads or edits, and name the map rows the change added or changed in its commit message.
 
+**Briefs.** Every profile section, plan step, Files line, map row and **Project skills** line a brief below carries is printed by one command, verbatim and labelled, and pasted whole: `--section "<heading>"` (repeatable), `--step <plan> <N>`, `--files`, `--rows <ID,ID>`, `--skills <phase>`. Write only what is yours: the request, the plan, the findings, the closing words. An `error:` line names a missing heading, step or row: stop and tell the maintainer. The command is `python <plugin>/tools/brief.py` (`tools/` is two folders up from this skill's base directory).
+
 ## What you own, and what you never touch
 
 - **You edit only** the status file and the plans folder, the prompt book (`docs/PROMPTS.md`), plus the GitHub issues you are asked to comment on or label.
@@ -106,7 +108,7 @@ For heavy planning, hand off to **`devflow:planner`** (read-only) instead of pla
 Agent({ description: "Plan <what>", subagent_type: "devflow:planner", prompt: <brief> })
 ```
 
-The brief includes: the goal in the maintainer's words; the source document (path); the **Standing rules**; the relevant decision-log entries, verbatim; and what to return: a draft plan in the house format, plus **open questions for the maintainer**.
+The brief includes: the goal in the maintainer's words; the source document (path); the **Standing rules** (`brief.py --section "Standing rules"`); the relevant decision-log entries, verbatim; and what to return: a draft plan in the house format, plus **open questions for the maintainer**.
 
 **A cold read, once.** Before the maintainer accepts a draft the planner returned (a plan, new steps, or a plan it checked), give the draft to one fresh `general-purpose` agent with the `model` and `effort` the board command prints for the planner, even where `pass` shows nothing (a `general-purpose` agent has no pin):
 

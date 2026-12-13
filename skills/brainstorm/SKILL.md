@@ -13,7 +13,7 @@ The maintainer brings an idea that is not yet a plan step. Three fresh agents, t
 - Commit or push.
 - Claim or run a plan step.
 - Call another skill.
-- Run any command but the board command below and read-only reads (`git log`, `git show`, `git grep`, reading files).
+- Run any command but the board command and `brief.py` below and read-only reads (`git log`, `git show`, `git grep`, reading files).
 
 ## 1. Take the idea
 
@@ -50,7 +50,7 @@ Each brief carries, verbatim:
 
 1. the idea, in the maintainer's words;
 2. the reading of its why, marked as the maintainer's or as yours;
-3. the three sections read in step 1, whole;
+3. the three sections read in step 1, whole, as `python <plugin>/tools/brief.py --section Project --section "Architecture rules" --section "Standing rules"` prints them (`tools/` is two folders up from this skill's base directory);
 4. the whole Decision log;
 5. that voice's angle line, from the list above;
 6. "Edit nothing; run nothing but read-only commands.";
