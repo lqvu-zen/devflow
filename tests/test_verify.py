@@ -201,6 +201,38 @@ class TestVerify(VerifyCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn(f"green: {command}", done.stdout)
 
+    def scoped_project(self, command: str) -> None:
+        section = (self.block(command)
+                   + "\n## Edit bounds\n\n- **The implementer may edit:** `a.txt`, `docs/`.\n")
+        plan = "# Plan\n\n## Steps\n\n### 3 - Change a\n**Files:** `a.txt`\n"
+        self.project(section, {"docs/plans/p.md": plan})
+
+    def test_step_prints_the_scope_lines(self):
+        self.scoped_project(self.fake(out="ok\n"))
+        self.write("other.txt", "x\n")
+        done = self.run_tool("--step", "docs/plans/p.md", "3")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        lines = done.stdout.splitlines()
+        self.assertEqual(lines[-3:-1], ["scope: outside Edit bounds: other.txt",
+                                        "scope: outside the Files line: other.txt"], done.stdout)
+        self.assertLess(lines.index("changed:"), lines.index("scope: outside Edit bounds: other.txt"))
+        self.assertEqual(lines[-1], "verify.py: 1 green, 0 red")
+
+    def test_an_in_scope_change_prints_in_scope(self):
+        self.scoped_project(self.fake(out="ok\n"))
+        self.write("a.txt", "two\n")
+        done = self.run_tool("--step", "docs/plans/p.md", "3")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(done.stdout.splitlines()[-2], "scope: in scope", done.stdout)
+
+    def test_a_missing_step_is_an_error_before_any_command(self):
+        marker = self.folder / "marker.txt"
+        self.scoped_project(self.fake(touch=str(marker)))
+        done = self.run_tool("--step", "docs/plans/p.md", "99")
+        self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
+        self.assertTrue(done.stdout.startswith("error: "), done.stdout)
+        self.assertFalse(marker.exists())
+
     def test_help_names_the_heading_and_the_exit_codes(self):
         done = self.run_tool("--help")
         self.assertEqual(done.returncode, 0, done.stderr)

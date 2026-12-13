@@ -13,6 +13,7 @@ if HOOKS_DIR not in sys.path:
     sys.path.insert(0, HOOKS_DIR)
 
 import devflow_store
+import scope_check
 from mutate import KILL_SECONDS, failing_lines, kill_tree
 
 HEADING = "## Verify"
@@ -34,6 +35,10 @@ failed and skipped counts ("not reported" where the tool prints none), its
 exit code and, when red, its failing lines. A run where no test ran is red.
 Then it runs tools/review_diff.py and prints the diff file's path, then the
 changed files from git status.
+
+With --step PLAN N it reads that step's Files line; it then prints
+tools/scope_check.py's lines (each `scope:` line is a failed check unless the
+plan names it), or `scope: in scope`.
 
 A profile that is missing, has no "## Verify" heading, has no code block under
 it, or whose block holds no command (or only a <placeholder>) is an error
@@ -245,7 +250,11 @@ def changed(top):
             if line.strip()]
 
 
-def run(top, timeout):
+def run(top, timeout, step=None):
+    try:
+        scope = scope_check.load(top, step)
+    except scope_check.ScopeError as error:
+        raise VerifyError(error)
     commands = read_commands(top)
     green = red = 0
     for command in commands:
@@ -268,6 +277,12 @@ def run(top, timeout):
             print(f"  {line}", flush=True)
     else:
         print("changed: none", flush=True)
+    try:
+        findings, notes = scope_check.report(scope)
+    except scope_check.ScopeError as error:
+        raise VerifyError(error)
+    for line in findings + notes or ["scope: in scope"]:
+        print(line, flush=True)
     print(f"verify.py: {green} green, {red} red", flush=True)
     return 0 if red == 0 else 1
 
@@ -278,12 +293,14 @@ def main(argv=None):
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT, metavar="SECONDS",
                         help=f"the most one command may take (default {DEFAULT_TIMEOUT})")
+    parser.add_argument("--step", nargs=2, metavar=("PLAN", "N"),
+                        help="check the files against step N of the plan file PLAN")
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     try:
         if args.timeout <= 0:
             raise VerifyError("--timeout must be above 0")
         top = git(".", "rev-parse", "--show-toplevel").strip()
-        return run(top, args.timeout)
+        return run(top, args.timeout, args.step)
     except (VerifyError, OSError) as error:
         print(f"error: {error}", flush=True)
         return 2

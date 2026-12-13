@@ -2594,7 +2594,7 @@ REVIEWER = ROOT / "agents" / "reviewer.md"
 REVIEW_DIFF = ROOT / "tools" / "review_diff.py"
 VERIFY = ROOT / "tools" / "verify.py"
 REVIEW_DIFF_VERIFY = (
-    "Run `python <plugin>/tools/verify.py` yourself, then check the diff "
+    "run `python <plugin>/tools/verify.py --step <plan> <N>` yourself, then check the diff "
     "file it prints, new untracked files and their content included:"
 )
 REVIEW_DIFF_BRIEF = (
@@ -2603,9 +2603,17 @@ REVIEW_DIFF_BRIEF = (
 REVIEW_DIFF_NEW_FILES = "new untracked files and their content included"
 REVIEWER_DIFF_FILE = "tracked changes and new untracked files with their content"
 REVIEWER_BASH = (
-    "Use Bash only for `git diff` / `git show` / `git log` / `git status` and to run the tests; "
-    "`git status --short --untracked-files=all` lists every new file, to check the diff file left none "
+    "Use Bash only for `git diff` / `git show` / `git log` / `git status`, `scope_check.py` and to run the "
+    "tests; `git status --short --untracked-files=all` lists every new file, to check the diff file left none "
     "out. Never edit, stage or commit, and never write a file (no `--output`, no redirect)."
+)
+SCOPE_CHECK = ROOT / "tools" / "scope_check.py"
+REVIEWER_SCOPE = (
+    "Run `python \"$DEVFLOW_ROOT/tools/scope_check.py\" --step <plan> <N>` with the step your brief carries "
+    "(no `--step` without one): each `scope:` line it prints that the plan does not name is a BLOCKER, and "
+    "each `scope note:` line is something it did not read, which you check by reading. Where `$DEVFLOW_ROOT` "
+    "is empty or has no `tools/scope_check.py`, check by reading and say so under **Cannot verify from the "
+    "diff**."
 )
 
 
@@ -2649,6 +2657,18 @@ class TestReviewSeesNewFiles(unittest.TestCase):
         self.assertIn("`review_diff.py`", scope)
         self.assertEqual(text.count(REVIEWER_BASH), 1)
         self.assertIn(REVIEWER_BASH, scope)
+
+    def test_the_reviewer_runs_the_scope_check(self):
+        text = REVIEWER.read_text(encoding="utf-8")
+        checks = _section(REVIEWER, "## What to check (diff mode)")
+        self.assertEqual(text.count(REVIEWER_SCOPE), 1)
+        self.assertIn(REVIEWER_SCOPE, _line_starting(checks, "2. **The plan**"))
+
+    def test_verify_takes_the_step(self):
+        helped = subprocess.run([sys.executable, str(VERIFY), "--help"],
+                                capture_output=True, text=True, encoding="utf-8").stdout
+        self.assertIn("--step", helped)
+        self.assertTrue(SCOPE_CHECK.is_file())
 
 
 AFTER_REVIEW = (

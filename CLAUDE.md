@@ -16,7 +16,8 @@ python hooks/session_start.py --next-step
 python tools/devflow_checks.py version|comments|attribution|anchors|docs [--config PATH]
 python tools/model_check.py --board
 python tools/review_diff.py
-python tools/verify.py [--timeout SECONDS]
+python tools/verify.py [--timeout SECONDS] [--step PLAN N]
+python tools/scope_check.py [--step PLAN N]
 python tools/ci_wait.py [COMMIT] [--timeout SECONDS] [--interval SECONDS]
 python tools/brief.py [--section H]... [--step PLAN N] [--files] [--rows IDs] [--skills PHASE]
 python tools/plan_runner.py
@@ -40,7 +41,8 @@ The plugin is mostly prompts and config; the only real code is the Python in `ho
   - `tools/model_check.py`: prints the model board, and checks the model each agent call of a session ran on against it.
   - `tools/plan_runner.py`: runs the plan's steps on `develop`, one fresh headless session each, until a stop.
   - `tools/review_diff.py`: writes the change against HEAD, new files included and secrets left out, to a file under the git dir for the reviewer's brief (`add-feature` and `fix-bug` step 4).
-  - `tools/verify.py`: runs the first code block of the profile's **Verify** and `review_diff.py`, and prints each command's counts, the diff file's path and the changed files (`add-feature` and `fix-bug` step 4).
+  - `tools/verify.py`: runs the first code block of the profile's **Verify** and `review_diff.py`, and prints each command's counts, the diff file's path and the changed files, and with `--step` the `scope_check.py` lines (`add-feature` and `fix-bug` step 4).
+  - `tools/scope_check.py`: lists each changed file outside the step's Files line or **Edit bounds**, each version file touched and each older Python test removed, renamed, skipped, edited or with an assertion removed; prints nothing when in scope (step 4, the reviewer).
   - `tools/ci_wait.py`: waits for the CI runs on a commit and prints each run's id, URL and conclusion; no run or one still going is not a pass (step 6, CI first, `release`, `red-ci.md`).
   - `tools/brief.py`: prints profile sections, a plan step, its Files line, map rows and a phase's skills line byte for byte, for agent briefs.
   - `tools/mutate.py`: runs a test command once per mutation (old text to new text in one file) in a throwaway worktree holding the session's changes, and prints red (caught) or green (survived) for each (the implementer's `Fails if:` proof).
