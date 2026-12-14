@@ -1940,6 +1940,22 @@ class TestPlanFormat(unittest.TestCase):
         self.assertIn("**Interfaces:**", section)
         self.assertIn("a test pins R<n>", section)
 
+    def test_the_manager_and_the_cold_read_run_the_plan_lint(self):
+        self.assertIn("tools/plan_lint.py", _section(MANAGE_PROJECT, "## Adding a plan step"))
+        for lead in ("**A cold read, once.**", "The brief gives the draft and the planner's open questions"):
+            with self.subTest(lead=lead):
+                self.assertIn("lint", _paragraph(MANAGE_PROJECT, lead))
+        brief = _paragraph(MANAGE_PROJECT, "The brief gives the draft and the planner's open questions")
+        for words in ("tools/plan_lint.py", "add each `lint:` line it prints as a question"):
+            with self.subTest(words=words):
+                self.assertIn(words, brief)
+
+    def test_the_planner_runs_the_plan_lint(self):
+        planner = ROOT / "agents" / "planner.md"
+        command = 'python "$DEVFLOW_ROOT/tools/plan_lint.py"'
+        self.assertIn(command, _section(planner, "## Lint the draft"))
+        self.assertIn(command, _paragraph(planner, "Use Bash only to read"))
+
 
 class TestSessionReview(unittest.TestCase):
     def test_the_review_readers_return_the_corrections_no_rule_covers(self):

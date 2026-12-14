@@ -20,6 +20,7 @@ python tools/verify.py [--timeout SECONDS] [--step PLAN N]
 python tools/scope_check.py [--step PLAN N]
 python tools/ci_wait.py [COMMIT] [--timeout SECONDS] [--interval SECONDS]
 python tools/brief.py [--section H]... [--step PLAN N] [--files] [--rows IDs] [--skills PHASE]
+python tools/plan_lint.py PLAN [N]
 python tools/plan_runner.py
 ```
 
@@ -45,6 +46,7 @@ The plugin is mostly prompts and config; the only real code is the Python in `ho
   - `tools/scope_check.py`: lists each changed file outside the step's Files line or **Edit bounds**, each version file touched and each older Python test removed, renamed, skipped, edited or with an assertion removed; prints nothing when in scope (step 4, the reviewer).
   - `tools/ci_wait.py`: waits for the CI runs on a commit and prints each run's id, URL and conclusion; no run or one still going is not a pass (step 6, CI first, `release`, `red-ci.md`).
   - `tools/brief.py`: prints profile sections, a plan step, its Files line, map rows and a phase's skills line byte for byte, for agent briefs.
+  - `tools/plan_lint.py`: lints a plan or one step as `--next-step` reads it: numbers, rows, Order, Files, Done when, Needs (`manage-project` after every plan edit, its cold read, the planner).
   - `tools/mutate.py`: runs a test command once per mutation (old text to new text in one file) in a throwaway worktree holding the session's changes, and prints red (caught) or green (survived) for each (the implementer's `Fails if:` proof).
   - `tools/line_endings.py`: gives the changed and new files (`git status`) the line endings `.gitattributes` or `.editorconfig` sets for each path, and prints each file it changed (the implementer runs it before each verify run).
   - `tools/session_extract.py`: shrinks recent sessions to text for `manage-project`'s process-escape review.

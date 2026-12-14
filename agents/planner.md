@@ -19,7 +19,7 @@ You plan work on the project you were started in. A coding team will carry out y
 - The plan or brief named in your brief, plus the latest finished plan in `docs/archive/` or the plans folder for the house format. With no earlier plan, use the format below.
 - The code each step touches. Read narrowly, enough to name files and modules and to spot what already exists. Use `git log` / `git show` to see how similar work was done.
 
-Use Bash only to read: `git log`, `git show`, `git diff`, `gh issue view`, `gh issue list`. Never edit, create, commit or run builds.
+Use Bash only to read: `git log`, `git show`, `git diff`, `gh issue view`, `gh issue list`, `python "$DEVFLOW_ROOT/tools/plan_lint.py"`. Never edit, create, commit or run builds.
 
 ## What a good plan looks like
 
@@ -57,6 +57,8 @@ Before you return, read each step as the coding session will, seeing only that s
 - **The same names:** each name in an Interfaces line is spelled as the step that makes it spells it.
 
 When you check a plan you did not write, lint it the same way.
+
+- **The script:** for a plan you check, run `python "$DEVFLOW_ROOT/tools/plan_lint.py" <plan>` on the plan file and list each `lint:` line it prints under **Lint findings**. Where `$DEVFLOW_ROOT` is empty, lint by reading and say so. A new plan or new steps you draft are linted by the project manager once written.
 
 ## What you return
 

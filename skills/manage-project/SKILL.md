@@ -91,6 +91,8 @@ Plans live in the plans folder as `release-X.Y.Z.md` and use the format of the p
 
 A new step has no `**Tried:**` line; coding sessions write it when they stop. When you edit an existing step, keep its Tried line exactly as it is. To read an existing step (its section, Status row, Who does what row, Order sentences and Tried line), run `python <plugin>/hooks/session_start.py --step <plan> <N>` (`hooks/` is two folders up from this skill's base directory) instead of searching the plan.
 
+After every plan edit, run `python <plugin>/tools/plan_lint.py <plan>` (`tools/` is two folders up from this skill's base directory). Fix each `lint:` line it prints, or bring it to the maintainer when the fix is theirs, before you go on.
+
 Then give the maintainer the coding session's paste-ready prompt.
 
 ## When to call the planner agent
@@ -110,13 +112,13 @@ Agent({ description: "Plan <what>", subagent_type: "devflow:planner", prompt: <b
 
 The brief includes: the goal in the maintainer's words; the source document (path); the **Standing rules** (`brief.py --section "Standing rules"`); the relevant decision-log entries, verbatim; and what to return: a draft plan in the house format, plus **open questions for the maintainer**.
 
-**A cold read, once.** Before the maintainer accepts a draft the planner returned (a plan, new steps, or a plan it checked), give the draft to one fresh `general-purpose` agent with the `model` and `effort` the board command prints for the planner, even where `pass` shows nothing (a `general-purpose` agent has no pin):
+**A cold read, once.** Before the maintainer accepts a draft the planner returned (a plan, new steps, or a plan it checked), give the draft to one fresh `general-purpose` agent with the `model` and `effort` the board command prints for the planner, even where `pass` shows nothing (a `general-purpose` agent has no pin). First write the draft to a file in your scratchpad (a new plan whole, or new steps into a copy of the plan there), so the cold read can lint it:
 
 ```
 Agent({ description: "Cold read <plan>", subagent_type: "general-purpose", model: <the planner's>, effort: <the planner's>, prompt: <brief> })
 ```
 
-The brief gives the draft and the planner's open questions, verbatim, and says: *"You will build this plan, one step per fresh session that sees only its own step. Read the draft and the code it names; edit nothing. Return the planner's questions and yours where a wrong guess would change what gets built or break another step, one line each with its step number, each with no suggested answer, in three groups: **the maintainer's**, most costly first; **answered** (the draft or code says where); **minor** (any guess will do: the designer's); only when neither the planner nor you has one, exactly 'nothing important left'."* One round: no second cold read after the answers.
+The brief gives the draft and the planner's open questions, verbatim, the draft file's path and the command `python <plugin>/tools/plan_lint.py <draft path>` with `<plugin>` filled in, and says: *"You will build this plan, one step per fresh session that sees only its own step. Read the draft and the code it names; edit nothing. Return the planner's questions and yours where a wrong guess would change what gets built or break another step, one line each with its step number, each with no suggested answer, in three groups: **the maintainer's**, most costly first; **answered** (the draft or code says where); **minor** (any guess will do: the designer's); only when neither the planner nor you has one, exactly 'nothing important left'. Run the lint command on the draft and add each `lint:` line it prints as a question with its step number."* One round: no second cold read after the answers.
 
 **Bring the open questions to the maintainer** as returned: **For you**, its maintainer's group, ranked as it ranked them; **Settled without you**, the other two; then the planner's **Lint findings**. Never answer one yourself, even by recommending. Apply the maintainer's answers, then write the plan file yourself and log the decisions.
 
