@@ -38,15 +38,7 @@ A coding session often works in the same folder, so others' files may be modifie
 Do this first:
 
 1. **Read the status file** and `.claude/devflow.md`.
-2. **See what changed since the status file's "Last updated" time:**
-   ```bash
-   git log --oneline -20
-   git status --short
-   gh issue list -R <repo> --state open --limit 30
-   gh issue list -R <repo> --state closed --limit 10
-   gh release list -R <repo> --limit 3
-   ```
-   Then read the **Status table** of the current release plan.
+2. **See what changed since the status file's "Last updated" time:** run `python <plugin>/tools/status_since.py` (`tools/` is two folders up from this skill's base directory) and `git status --short`. It prints the commits since, the issues opened since that the status file doesn't name, every issue closed since (marked when the file names it), the latest release, the current plan's Status rows changed since and each overdue `Review by` entry. For a line that says `unknown`, run what it names yourself. Then read the **Status table** of the current release plan.
 3. **Update the status file** with what landed (commit hashes, one line each), new or closed issues, and step states.
 4. **Tell the maintainer in a few lines:** what landed, what's waiting on them, and the next step. Name it, and give the prompt for the coding session if one is needed. What's waiting on them includes every Decision log entry and Parked item whose `Review by` date is earlier than today in the maintainer's time zone (from **Project**): one line each, with the decision, the date it was made and its review date, asking whether it should stay, change or be dropped. Raise nothing for an entry without a date or not yet due, and edit no plan for it until the maintainer answers.
 

@@ -173,6 +173,7 @@ TEMPLATE_BASH = (
     "python /home/ann/.claude/plugins/cache/devflow/devflow/0.4.0/tools/ci_wait.py",
     "python /home/ann/.claude/plugins/cache/devflow/devflow/0.4.0/tools/brief.py --step docs/plans/p.md 7 --files",
     "python /home/ann/.claude/plugins/cache/devflow/devflow/0.4.0/tools/plan_lint.py docs/plans/p.md 7",
+    "python /home/ann/.claude/plugins/cache/devflow/devflow/0.4.0/tools/status_since.py",
 )
 REPO_BASH = (
     "python /d/Projects/devflow/tools/model_check.py --board",
@@ -181,6 +182,7 @@ REPO_BASH = (
     'python "D:/Projects/devflow/tools/verify.py"',
     'python "D:/Projects/devflow/tools/brief.py" --rows WF-01',
     'python "D:/Projects/devflow/tools/plan_lint.py" docs/plans/release-0.4.0.md',
+    'python "D:/Projects/devflow/tools/status_since.py"',
     "python D:/Projects/devflow/tools/devflow_checks.py comments",
 )
 COMMON_POWERSHELL = (
@@ -211,6 +213,7 @@ TEMPLATE_POWERSHELL = (
     "python C:/Users/Ann/.claude/plugins/cache/devflow/devflow/0.4.0/tools/ci_wait.py",
     r'python C:\Users\Ann\.claude\plugins\cache\devflow\devflow\0.4.0\tools\brief.py --section "Edit bounds"',
     r"python C:\Users\Ann\.claude\plugins\cache\devflow\devflow\0.4.0\tools\plan_lint.py docs/plans/p.md",
+    r"python C:\Users\Ann\.claude\plugins\cache\devflow\devflow\0.4.0\tools\status_since.py",
 )
 REPO_POWERSHELL = (
     "python D:/Projects/devflow/tools/plan_runner.py --waived",
@@ -218,6 +221,7 @@ REPO_POWERSHELL = (
     r"python D:\Projects\devflow\tools\devflow_checks.py comments",
     r"python D:\Projects\devflow\tools\brief.py --skills Design",
     r"python D:\Projects\devflow\tools\plan_lint.py docs/plans/release-0.4.0.md 113",
+    r"python D:\Projects\devflow\tools\status_since.py",
 )
 SAMPLES = {
     "repo": {"Bash": COMMON_BASH + TEMPLATE_BASH + REPO_BASH,

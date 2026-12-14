@@ -1950,6 +1950,11 @@ class TestPlanFormat(unittest.TestCase):
             with self.subTest(words=words):
                 self.assertIn(words, brief)
 
+    def test_the_manager_runs_status_since_at_the_start(self):
+        section = _section(MANAGE_PROJECT, "## Starting a session")
+        self.assertIn("tools/status_since.py", section)
+        self.assertNotIn("gh issue list", section)
+
     def test_the_planner_runs_the_plan_lint(self):
         planner = ROOT / "agents" / "planner.md"
         command = 'python "$DEVFLOW_ROOT/tools/plan_lint.py"'
