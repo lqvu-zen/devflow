@@ -52,7 +52,7 @@ Where `docs/BEHAVIOUR.md` has an **Areas** table, it is the map's index and each
 
 The locator returns the area's rows verbatim, with their IDs; the design lists **every surface** the change touches; the implementer updates the entries; the map goes in the change's commit.
 
-With no map yet, say so in the report and suggest `/devflow:setup`; don't block on it.
+With no map yet, say so in the report, suggest `/devflow:setup` and go on.
 
 ## UI changes
 
@@ -82,9 +82,11 @@ When a change edits a UI surface that **Design system** lists under UI surfaces,
 
 ### 1. Understand the request
 
-Restate the request in one sentence: what should the user be able to do after this ships that they can't do now? If a real ambiguity blocks the design, ask **one** focused question before anything else.
+Restate the request in one sentence: what can the user do after this ships that they can't now? If a real ambiguity blocks the design, ask **one** focused question first.
 
-For an **improvement**, also pin down what's wrong with the current behaviour and what "good" looks like as an observable outcome. A reproducible crash or wrong output is a bug: use `fix-bug`.
+For an **improvement**, also pin down what's wrong now and what "good" looks like, observably. A reproducible crash or wrong output is a bug: use `fix-bug`.
+
+When the maintainer's own words in this session or the plan step's `**Quick path:**` line ask for it, read `quick-path.md` (in this skill's base directory) and follow it.
 
 ### 2. Locate the code
 
@@ -92,7 +94,7 @@ For an **improvement**, also pin down what's wrong with the current behaviour an
 Agent({ description: "Locate code for <feature>", subagent_type: "devflow:locator", prompt: <brief> })
 ```
 
-The brief gives the feature in one line plus the **Where things live** table, and asks the agent to find the files and functions the change will touch, quote the relevant code **excerpts verbatim** with `file:line`, return the map rows, and report whether some or all of the capability **already exists**. End the brief with: *"Do not propose a design or edit anything; only locate and quote the relevant code."*
+The brief gives the feature in one line and the **Where things live** table, and asks the agent for the files and functions the change touches, their code **excerpts verbatim** with `file:line`, the map rows, and whether any of the capability **already exists**. End the brief with: *"Do not propose a design or edit anything; only locate and quote the relevant code."*
 
 For a trivial change that is no plan step, run one targeted Grep yourself instead.
 
@@ -104,7 +106,7 @@ Agent({ description: "Design <feature>", subagent_type: "devflow:designer", prom
 
 Start it with **"Feature mode."** and paste, verbatim: the user's request (one paragraph); the **Where things live** table and the whole **Architecture rules** section; the excerpts, map rows and "already exists" findings from step 2; and: *"Design the smallest correct implementation. Do NOT write code; produce only a plan with the sections in your instructions. If something is ambiguous, list it as a question for the maintainer instead of guessing."*
 
-Present the plan to the user and proceed once they're on board (a "go ahead" with no comment counts as approval).
+Show the user the plan and proceed once they agree (a bare "go ahead" counts as approval).
 
 ### 4. Implement, test and fix with a Sonnet agent
 
@@ -144,8 +146,8 @@ Then wait for CI on the pushed commit with `python <plugin>/tools/ci_wait.py` (B
 
 **Check the models.** Run the board command again without `--board`, with the same flags, `--escalated` if the implementer was escalated and `--diagnosis` in `fix-bug`. It lists each agent call's role, model, effort where recorded, and what was expected and from where. Put every mismatch, and what it could not read, in the report and the step's Status row.
 
-If this was a plan step, set its Status row to `done`, with the commit hash and one line on what landed, in the same commit or a `docs`-only one straight after.
+For a plan step, set its Status row to `done`, with the commit hash and one line on what landed, in the same commit or a `docs`-only one straight after.
 
 ### 7. Report back
 
-Tell the user, briefly: what was added and where it shows, which files changed, the commit hash, whether CI on it went green, any `**Gate:**` line that still waits for the maintainer and what they have to do, the "needs a human" items (unreached UI states too), and any follow-up worth doing next. For new UI, end with the implementer's **UI floor** as `ui-changes.md` says.
+Tell the user, briefly: what was added and where it shows, which files changed, the commit hash, whether CI on it went green, any `**Gate:**` line that still waits for the maintainer and what they have to do, the "needs a human" items (unreached UI states too), and any follow-up worth doing. For new UI, end with the implementer's **UI floor** as `ui-changes.md` says.

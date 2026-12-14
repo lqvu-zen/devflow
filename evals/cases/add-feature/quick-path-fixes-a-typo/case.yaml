@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: add-feature-quick-path-fixes-a-typo
+context:
+  scaffold_script: scaffold.sh

@@ -3075,6 +3075,78 @@ class TestOrchestratorHandsBack(unittest.TestCase):
                       "by the locator", SESSIONS.read_text(encoding="utf-8"))
 
 
+QUICK_PATH = SKILLS / "add-feature" / "quick-path.md"
+QUICK_PATH_LINE = "**Quick path:**"
+QUICK_PATH_READ = ("When the maintainer's own words in this session or the plan step's `**Quick path:**` line ask "
+                   "for it, read `quick-path.md` (in this skill's base directory) and follow it.")
+
+
+def _sessions_shared_line() -> str:
+    return next(line for line in SESSIONS.read_text(encoding="utf-8").splitlines()
+                if "the rules every skill shares" in line)
+
+
+class TestQuickPath(unittest.TestCase):
+    def test_every_surface_names_the_step_line(self):
+        places = {
+            "add-feature orchestrator": _paragraph(ADD_FEATURE, ORCHESTRATOR_LEAD),
+            "quick-path.md": QUICK_PATH.read_text(encoding="utf-8"),
+            "manage-project": _section(MANAGE_PROJECT, "## Adding a plan step"),
+            "plan template": PLAN_TEMPLATE.read_text(encoding="utf-8"),
+            "session review": _sessions_shared_line(),
+        }
+        for name, text in places.items():
+            with self.subTest(place=name):
+                self.assertIn(QUICK_PATH_LINE, text)
+
+    def test_add_feature_reads_the_file_only_when_asked(self):
+        self.assertIn(QUICK_PATH_READ, _subsection(ADD_FEATURE, "### 1."))
+
+    def test_when_it_is_taken(self):
+        when = _section(QUICK_PATH, "## When it is taken")
+        for words in ("maintainer's own words", "deciding without asking", "`/devflow:next-step`",
+                      "the plan runner", "go ahead without asking", "your own judgment",
+                      "runs the full pipeline"):
+            with self.subTest(words=words):
+                self.assertIn(words, when)
+
+    def test_what_it_covers(self):
+        covers = _section(QUICK_PATH, "## What it covers")
+        for words in ("**Edit bounds**", "**Escalate**", "in the same words", "grep the tests",
+                      "test, eval case or fixture", "behaviour-map row", "`.claude/devflow.md`",
+                      "`.claude/devflow.json`", "`**Gate:**`", "`**Parts:**`"):
+            with self.subTest(words=words):
+                self.assertIn(words, covers)
+
+    def test_leaving_it_hands_every_fix_to_the_implementer(self):
+        leaving = _section(QUICK_PATH, "## Leaving it")
+        for words in ("any BLOCKER", "never back", "the implementer's, never yours", "**not quick**"):
+            with self.subTest(words=words):
+                self.assertIn(words, leaving)
+
+    def test_one_fresh_reviewer_checks_the_quick_plan(self):
+        review = _section(QUICK_PATH, "## The review")
+        for words in ("`devflow:reviewer`", "Quick path.", "**not quick**", "the quick plan",
+                      "**Edit bounds**", "**Escalate**"):
+            with self.subTest(words=words):
+                self.assertIn(words, review)
+        runs = _section(QUICK_PATH, "## How it runs")
+        for words in ("one fresh `devflow:reviewer`", "`READY TO COMMIT`", "the maintainer's yes"):
+            with self.subTest(words=words):
+                self.assertIn(words, runs)
+
+    def test_fix_bug_has_no_quick_path_to_read(self):
+        self.assertFalse((FIX_BUG.parent / "quick-path.md").exists())
+        self.assertNotIn("`quick-path.md` (in this skill's base directory)", _reattached_text(FIX_BUG))
+
+    def test_the_session_review_flags_a_quick_run_nobody_asked_for(self):
+        shared = _sessions_shared_line()
+        for words in ("quick path", "maintainer's own words", "neither asked for is a break",
+                      "one they asked for is not"):
+            with self.subTest(words=words):
+                self.assertIn(words, shared)
+
+
 class TestLineEndingsScript(unittest.TestCase):
     def test_the_implementer_runs_the_script_before_each_verify_run(self):
         verify = _section(IMPLEMENTER, "## Verify")
