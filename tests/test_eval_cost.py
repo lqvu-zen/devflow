@@ -70,8 +70,18 @@ def write_workspace(base: Path, name: str, with_cost: bool = True) -> Path:
     return workspace
 
 
-def write_aggregate(path: Path, trace_paths):
+def stamp_file(path: Path, first: str, last: str):
+    lines = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    lines[0]["timestamp"] = first
+    lines[-1]["timestamp"] = last
+    write_lines(path, lines)
+
+
+def write_aggregate(path: Path, trace_paths, duration=None):
     runs = [{"tracePath": t, "judgeCostUsd": 0.01} for t in trace_paths]
+    if duration is not None:
+        for run in runs:
+            run["durationSeconds"] = duration
     path.write_text(json.dumps({"cases": [{"name": "case-a", "arms": {"with": runs}}]}), encoding="utf-8")
 
 
@@ -99,6 +109,27 @@ class SplitTests(unittest.TestCase):
             split = ec.split_run(write_workspace(Path(tmp), "claude-eval-A"))
         self.assertAlmostEqual(split.unattributed, 0.0)
         self.assertNotIn("<synthetic>", split.cost)
+
+    def test_counts_tokens_by_agent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            split = ec.split_run(write_workspace(Path(tmp), "claude-eval-A"))
+        self.assertEqual(split.tokens["main"], {"input": 0, "cache_w": 1000, "cache_r": 0, "output": 0})
+        self.assertEqual(split.tokens["designer"]["cache_w"], 1600)
+        self.assertEqual(split.tokens["implementer"], {"input": 0, "cache_w": 0, "cache_r": 10000, "output": 100})
+
+    def test_agent_time_from_timestamps(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = write_workspace(Path(tmp), "claude-eval-A")
+            project = workspace / "config" / "projects" / "proj"
+            stamp_file(project / "sess.jsonl", "2026-11-19T15:00:00.000Z", "2026-11-19T15:01:30.000Z")
+            impl = project / "sess" / "subagents" / "agent-i1.jsonl"
+            write_lines(impl, [json.loads(impl.read_text(encoding="utf-8")), {"type": "user"}])
+            stamp_file(impl,
+                       "2026-11-19T15:00:10.000Z", "2026-11-19T15:00:40.000Z")
+            split = ec.split_run(workspace)
+        self.assertAlmostEqual(split.seconds["main"], 90)
+        self.assertAlmostEqual(split.seconds["implementer"], 30)
+        self.assertNotIn("designer", split.seconds)
 
     def test_no_cost_state_returns_reason(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -141,6 +172,38 @@ class CliTests(unittest.TestCase):
             code, out = run_main(str(aggregate), "--root", str(base))
         self.assertEqual(code, 1)
         self.assertIn("missing case-a run 1", out)
+
+    def test_missing_timestamps_print_dash(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = write_workspace(Path(tmp), "claude-eval-A")
+            code, out = run_main(str(workspace))
+        self.assertEqual(code, 0)
+        designer = next(line for line in out.splitlines() if line.strip().startswith("designer"))
+        self.assertTrue(designer.rstrip().endswith("-"))
+        self.assertIn("cache_w", out)
+        self.assertNotIn("wall", out)
+
+    def test_aggregate_header_prints_wall_time(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            write_workspace(base, "claude-eval-A")
+            aggregate = base / "aggregate-result.json"
+            write_aggregate(aggregate, ["/home/u/ev/claude-eval-A/out/trace.jsonl"], duration=42)
+            code, out = run_main(str(aggregate), "--root", str(base))
+        self.assertEqual(code, 0)
+        self.assertIn("(judge $0.0100)  wall 42s", out)
+
+    def test_several_sources_print_all_runs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            first = write_workspace(base, "claude-eval-A")
+            second = write_workspace(base, "claude-eval-B")
+            code, out = run_main(str(first), str(second))
+        self.assertEqual(code, 0)
+        self.assertIn("claude-eval-A", out)
+        self.assertIn("claude-eval-B", out)
+        self.assertIn("all runs  $0.9000", out)
+        self.assertIn("20000", out)
 
     def test_workspace_folder_argument_prints_one_run(self):
         with tempfile.TemporaryDirectory() as tmp:
