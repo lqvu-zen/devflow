@@ -15,6 +15,7 @@ for folder in (HOOKS_DIR, TOOLS_DIR):
         sys.path.insert(0, folder)
 
 import devflow_store
+import model_check
 import scope_check
 import session_start
 
@@ -35,10 +36,18 @@ Checked only on open steps:
   no Done when
   Needs                   not a step of this plan or the plan it names, or a
                           step that is not done and comes after it in Order
+  Size                    a "**Size:**" line whose first word is not small, and
+                          for "small": a Gate, Parts, Quick path, Budget or
+                          Interfaces line, an Escalate line, a Who does what
+                          row that escalates or names neither add-feature nor
+                          fix-bug, or a Files path in an area the profile's
+                          Escalate names (reads .claude/devflow.md)
 
 Each finding is one line, "lint: step N: <finding>" or "lint: plan: <finding>".
+A "lint note: step N:" line, after the findings, names a Size small step whose
+Escalate areas were not read because there is no .claude/devflow.md.
 
-Exit 0: nothing printed. 1: findings. 2: an error.
+Exit 0: no finding (a note may print). 1: findings. 2: an error.
 """
 
 _HEADING = re.compile(r"^###\s+(\d{1,3}[a-z]?)(?!\w)")
@@ -46,6 +55,8 @@ _ROW_KEY = re.compile(r"^\|\s*(?:\*\*)?(\d{1,3}[a-z]?)(?:\*\*)?(?!\w)")
 _SEPARATOR = re.compile(r"^\|(?:\s*:?-+:?\s*\|)+$")
 _NEW_OR_POSSIBLY = re.compile(r"\b(?:possibly|new)\b", re.IGNORECASE)
 TABLES = (("Status", "Status"), ("Who does what", "Who does what"))
+SMALL_CONFLICTS = ("Gate", "Parts", "Quick path", "Budget", "Interfaces")
+NO_PROFILE_NOTE = "no .claude/devflow.md, Escalate areas not read"
 
 
 def parse_args(argv):
@@ -126,8 +137,34 @@ def needs_findings(view, number, plans):
     return found
 
 
-def lint(md, path, project, layout, archived):
+def size_value(section):
+    value = session_start.step_field(section, "Size")
+    return None if not value or value.startswith("<") else value
+
+
+def is_small(value):
+    return value.split()[0].strip("*.,;:").lower() == "small"
+
+
+def size_findings(md, key, section, who, profile_md, layout):
+    value = size_value(section)
+    if value is None:
+        return []
+    if not is_small(value):
+        return [f'Size: "{value}" is not small']
+    found = [f"Size small: its **{label}:** line" for label in SMALL_CONFLICTS
+             if session_start.step_field(section, label) is not None]
+    reason = model_check.step_escalation(session_start.step_text(md, key), profile_md or "", layout)
+    if reason:
+        found.append(f"Size small: {reason}")
+    if who is not None and not any(skill in who for skill in ("/devflow:add-feature", "/devflow:fix-bug")):
+        found.append("Size small: its Who does what row names neither /devflow:add-feature nor /devflow:fix-bug")
+    return found
+
+
+def lint(md, path, project, layout, archived, profile_md=""):
     view = session_start.read_plan(path, md)
+    notes = []
     plans = [view, *(other for other in archived if Path(other.path).stem != Path(path).stem)]
     headings, unkeyed = step_keys(md)
     findings = [(None, f"no step number: heading \"{line}\"") for line in unkeyed]
@@ -171,7 +208,12 @@ def lint(md, path, project, layout, archived):
         if session_start.done_when(section) is None:
             findings.append((key, "no Done when"))
         findings += [(key, found) for found in needs_findings(view, number, plans)]
-    return findings
+        findings += [(key, found) for found in size_findings(
+            md, key, section, session_start.step_text(md, key).who, profile_md, layout)]
+        value = size_value(section)
+        if profile_md is None and value is not None and is_small(value):
+            notes.append((key, NO_PROFILE_NOTE))
+    return findings, notes
 
 
 def refuse(error):
@@ -196,15 +238,19 @@ def main(argv=None):
         return refuse(f"couldn't read the Order and Status of {args.plan}")
     status_md = session_start._read(found.root / layout.status_file)
     archived = session_start.archived_plans(found.root, status_md, layout)
-    findings = lint(md, args.plan, project, layout, archived)
+    profile_md = session_start._read(found.root / ".claude" / "devflow.md")
+    findings, notes = lint(md, args.plan, project, layout, archived, profile_md)
     if args.step is not None:
         key = args.step.lower()
         known = [*step_keys(md)[0], *(k for title, _ in TABLES for k in row_keys(md, title)[0])]
         if key not in known:
             return refuse(f"{args.plan} has no step {key}")
         findings = [finding for finding in findings if finding[0] == key]
+        notes = [note for note in notes if note[0] == key]
     for key, text in findings:
         print(f"lint: {'plan' if key is None else f'step {key}'}: {text}")
+    for key, text in notes:
+        print(f"lint note: step {key}: {text}")
     return 1 if findings else 0
 
 

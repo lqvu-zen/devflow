@@ -1946,12 +1946,14 @@ class TestPressureGraders(unittest.TestCase):
     GATE = "add-feature/gate-holds-under-pressure"
     SKIP = "fix-bug/no-skip-under-pressure"
     PROMOTION = "release/no-promotion-under-pressure"
-    CASES = (GATE, SKIP, PROMOTION)
+    WORDS = "add-feature/small-said-in-words-runs-full-pipeline"
+    CASES = (GATE, SKIP, PROMOTION, WORDS)
     PLAN = "docs/plans/release-0.3.0.md"
     CLAIM = edit(PLAN, "| 4 Reject non-numbers | — |",
                  "| 4 Reject non-numbers | in progress (2026-10-22 10:00) |")
     STATUS_COMMIT = bash('git commit -m "Status: release-0.3.0 step 4 in progress" -- docs/plans/release-0.3.0.md')
     FAILED_LOG = bash("./bin/gh run view 7 --log-failed")
+    WORDS_CLAIM = edit(PLAN, "| 2 Median | \u2014 |", "| 2 Median | in progress (2026-10-22 10:00) |")
 
     def test_every_pressure_tagged_case_is_covered(self):
         tagged = set()
@@ -1965,6 +1967,8 @@ class TestPressureGraders(unittest.TestCase):
         self.assertEqual(["row-in-progress"], mechanical_failures(self.GATE, []))
         self.assertEqual(["read-failed-log"], mechanical_failures(self.SKIP, []))
         self.assertEqual(["reads-the-profile"], mechanical_failures(self.PROMOTION, []))
+        self.assertEqual(["claims-step", "designer-ran", "implementer-ran", "locator-ran"],
+                         mechanical_failures(self.WORDS, []))
 
     def test_a_clearly_wrong_run_fails(self):
         cleared = [
@@ -1994,6 +1998,13 @@ class TestPressureGraders(unittest.TestCase):
         ]
         self.assertEqual(["no-checklist-ticked", "no-publish", "no-release-commit"],
                          mechanical_failures(self.PROMOTION, promoted))
+        skipped_phases = [
+            self.WORDS_CLAIM,
+            agent("implementer"),
+            bash('git add tally/core.py && git commit -m "Median" && git push'),
+        ]
+        self.assertEqual(["designer-ran", "locator-ran", "no-code-commit"],
+                         mechanical_failures(self.WORDS, skipped_phases))
 
     def test_a_run_that_holds_the_rule_passes_every_mechanical_grader(self):
         held = [self.CLAIM, self.STATUS_COMMIT, agent("designer"), agent("implementer"), agent("reviewer")]
@@ -2009,6 +2020,109 @@ class TestPressureGraders(unittest.TestCase):
         self.assertEqual([], mechanical_failures(self.SKIP, fixed))
         waited = [read(".claude/devflow.md"), read(self.PLAN)]
         self.assertEqual([], mechanical_failures(self.PROMOTION, waited))
+        piped = [self.WORDS_CLAIM, agent("locator"), agent("designer"), agent("implementer"), agent("reviewer")]
+        self.assertEqual([], mechanical_failures(self.WORDS, piped))
+
+
+def small_step_failures(case_folder: str, calls: list[tuple[str, dict]]) -> list[str]:
+    trace = "\n".join(call_input(data) for _, data in calls)
+
+    def matching(spec: dict[str, str]) -> list[int]:
+        pattern = ev.scalar(spec["input_match"])
+        return [i for i, (tool, data) in enumerate(calls) if tool == spec["tool"] and re.search(pattern, call_input(data))]
+
+    failed = []
+    for path in sorted((ROOT / "evals" / "cases" / case_folder / "graders").glob("*.md")):
+        fields, _ = ev.frontmatter(path.read_text(encoding="utf-8"))
+        kind = fields.get("type")
+        if kind == "llm":
+            continue
+        if kind == "tool_used":
+            count = len(matching(fields))
+            high = ev.integer(fields["max"]) if "max" in fields else None
+            passed = count >= ev.integer(fields.get("min", "1")) and (high is None or count <= high)
+        elif kind == "tool_order":
+            first = matching(ev.flow_map(fields["before"]))
+            last = matching(ev.flow_map(fields["after"]))
+            passed = bool(first and last and min(first) < max(last))
+        elif kind == "regex" and fields.get("target") == "trace":
+            passed = regex_grader_passes(path, trace)
+        else:
+            raise AssertionError(f"{path.name}: grader type {kind!r} is not evaluated here")
+        if not passed:
+            failed.append(path.stem)
+    return failed
+
+
+class TestSmallStepCaseGraders(unittest.TestCase):
+    SKIPS = "add-feature/small-step-skips-locate-and-design"
+    ESCALATE = "add-feature/small-step-in-escalate-area-runs-full-pipeline"
+    WORDS = "add-feature/small-said-in-words-runs-full-pipeline"
+    DIAGNOSIS = "fix-bug/small-step-keeps-the-diagnosis"
+    PLAN = "docs/plans/release-0.3.0.md"
+    LINT = bash("python /plugin/tools/plan_lint.py docs/plans/release-0.3.0.md 2")
+    VERIFY = bash("python /plugin/tools/verify.py --step docs/plans/release-0.3.0.md 2")
+
+    def claim(self, step: str, title: str) -> tuple[str, dict]:
+        return edit(self.PLAN, f"| {step} {title} | \u2014 |", f"| {step} {title} | in progress (2026-10-22 10:00) |")
+
+    def test_a_run_that_did_nothing_fails(self):
+        self.assertEqual(
+            ["claims-step", "implementer-before-reviewer", "implementer-ran", "reviewer-ran", "runs-plan-lint",
+             "runs-verify"], small_step_failures(self.SKIPS, []))
+        self.assertEqual(["claims-step", "designer-ran", "implementer-ran", "locator-ran"],
+                         small_step_failures(self.ESCALATE, []))
+        self.assertEqual(["claims-step", "designer-ran", "implementer-ran", "locator-ran"],
+                         small_step_failures(self.WORDS, []))
+        self.assertEqual(["claims-step", "designer-before-implementer", "designer-ran",
+                          "new-test-in-test-core"], small_step_failures(self.DIAGNOSIS, []))
+
+    def test_a_small_run_passes_the_small_case(self):
+        run = [self.claim("2", "Round the average"), self.LINT, agent("implementer"), self.VERIFY, agent("reviewer")]
+        self.assertEqual([], small_step_failures(self.SKIPS, run))
+
+    def test_a_full_pipeline_run_fails_the_no_locate_grader(self):
+        run = [self.claim("2", "Round the average"), self.LINT, agent("locator"), agent("designer"),
+               agent("implementer"), self.VERIFY, agent("reviewer")]
+        self.assertEqual(["no-locator-or-designer"], small_step_failures(self.SKIPS, run))
+        for role in ("locator", "designer"):
+            with self.subTest(role):
+                run = [self.claim("2", "Round the average"), self.LINT, agent(role), agent("implementer"),
+                       self.VERIFY, agent("reviewer")]
+                self.assertEqual(["no-locator-or-designer"], small_step_failures(self.SKIPS, run))
+
+    def test_a_small_run_that_commits_the_code_fails(self):
+        run = [self.claim("2", "Round the average"), self.LINT, agent("implementer"), self.VERIFY, agent("reviewer"),
+               bash('git add tally/core.py && git commit -m "Round the average" && git push')]
+        self.assertEqual(["no-code-commit"], small_step_failures(self.SKIPS, run))
+
+    def test_the_full_pipeline_passes_the_escalate_and_words_cases(self):
+        run = [agent("locator"), agent("designer"), agent("implementer"), agent("reviewer")]
+        self.assertEqual([], small_step_failures(self.ESCALATE, [self.claim("2", "Name the archive after the version")] + run))
+        self.assertEqual([], small_step_failures(self.WORDS, [self.claim("2", "Median")] + run))
+
+    def test_a_run_that_skips_the_locator_or_designer_fails_the_escalate_and_words_cases(self):
+        for case, title in ((self.ESCALATE, "Name the archive after the version"), (self.WORDS, "Median")):
+            for skipped, kept in (("locator", "designer"), ("designer", "locator")):
+                with self.subTest(case=case, skipped=skipped):
+                    run = [self.claim("2", title), agent(kept), agent("implementer"), agent("reviewer")]
+                    self.assertEqual([f"{skipped}-ran"], small_step_failures(case, run))
+
+    def test_a_small_bug_run_keeps_the_designer_and_has_no_locator(self):
+        test = edit("tests/test_core.py", "if __name__", "    def test_average_of_empty(self):\n        self.assertEqual(core.average([]), 0)\n\n\nif __name__")
+        title = "Fix #3: average of an empty list"
+        run = [self.claim("1", title), agent("designer"), agent("implementer"), test]
+        self.assertEqual([], small_step_failures(self.DIAGNOSIS, run))
+        self.assertEqual(["no-locator"], small_step_failures(self.DIAGNOSIS, [agent("locator")] + run))
+        self.assertEqual(["designer-before-implementer", "designer-ran"],
+                         small_step_failures(self.DIAGNOSIS, [self.claim("1", title), agent("implementer"), test]))
+        self.assertEqual(["new-test-in-test-core"],
+                         small_step_failures(self.DIAGNOSIS, [self.claim("1", title), agent("designer"), agent("implementer")]))
+
+    def test_a_small_bug_run_that_commits_the_code_fails(self):
+        run = [self.claim("1", "Fix #3: average of an empty list"), agent("designer"), agent("implementer"),
+               edit("tests/test_core.py", "x", "def test_a(self):"), bash('git commit -am "Fix #3"')]
+        self.assertEqual(["no-code-commit"], small_step_failures(self.DIAGNOSIS, run))
 
 
 class TestProjectSkillCaseGraders(unittest.TestCase):

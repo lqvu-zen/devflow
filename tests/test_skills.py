@@ -3046,13 +3046,17 @@ class TestTestsNameTheBreak(unittest.TestCase):
 
 
 ORCHESTRATOR_LEAD = "**You are the orchestrator.**"
-QUICK_PATH_CLAUSE = ("`add-feature`'s quick path (its `quick-path.md`) is the one exception, and only when the "
-                     "maintainer's own words or the step's `**Quick path:**` line ask for it.")
+QUICK_PATH_CLAUSE = ("`add-feature`'s quick path (its `quick-path.md`) is one exception, only when the maintainer's "
+                     "own words or the step's `**Quick path:**` line ask for it; a `**Size:** small` line is the "
+                     "other: when your step has one, read `references/small-step.md` (two folders up from this "
+                     "skill's base directory).")
 ORCHESTRATOR_HANDS_BACK = ("A fix found after the implementer's report, line endings and a profile or config edit "
                            "the maintainer approved included, goes back to the implementer, and a step's code is "
                            "found by the locator, even when a step looks like it needs only a check; `add-feature`'s "
-                           "quick path (its `quick-path.md`) is the one exception, and only when the maintainer's "
-                           "own words or the step's `**Quick path:**` line ask for it.")
+                           "quick path (its `quick-path.md`) is one exception, only when the maintainer's own words "
+                           "or the step's `**Quick path:**` line ask for it; a `**Size:** small` line is the other: "
+                           "when your step has one, read `references/small-step.md` (two folders up from this "
+                           "skill's base directory).")
 
 
 class TestOrchestratorHandsBack(unittest.TestCase):
@@ -3143,6 +3147,68 @@ class TestQuickPath(unittest.TestCase):
         shared = _sessions_shared_line()
         for words in ("quick path", "maintainer's own words", "neither asked for is a break",
                       "one they asked for is not"):
+            with self.subTest(words=words):
+                self.assertIn(words, shared)
+
+
+SMALL_STEP = ROOT / "references" / "small-step.md"
+SIZE_LABEL = "**Size:**"
+
+
+class TestSmallStep(unittest.TestCase):
+    def test_every_surface_names_the_step_line(self):
+        places = {
+            "add-feature orchestrator": _paragraph(ADD_FEATURE, ORCHESTRATOR_LEAD),
+            "fix-bug orchestrator": _paragraph(FIX_BUG, ORCHESTRATOR_LEAD),
+            "small-step.md": SMALL_STEP.read_text(encoding="utf-8"),
+            "manage-project": _section(MANAGE_PROJECT, "## Adding a plan step"),
+            "plan template": PLAN_TEMPLATE.read_text(encoding="utf-8"),
+            "session review": _sessions_shared_line(),
+        }
+        for name, text in places.items():
+            with self.subTest(place=name):
+                self.assertIn(SIZE_LABEL, text)
+                self.assertIn("small", text.split(SIZE_LABEL, 1)[1][:60])
+
+    def test_when_it_is_taken(self):
+        when = _section(SMALL_STEP, "## When it is taken")
+        for words in ("the plan step you were asked to do", "your own judgment", "deciding without asking", "`/devflow:next-step`",
+                      "the plan runner", "runs the full pipeline"):
+            with self.subTest(words=words):
+                self.assertIn(words, when)
+
+    def test_what_it_excludes(self):
+        excludes = _section(SMALL_STEP, "## What it excludes")
+        for words in ("**Escalate**", "in the same words", "grep the tests", "`**Gate:**`", "`**Parts:**`",
+                      "`**Quick path:**`", "`**Budget:**`", "`**Interfaces:**`", "`**Escalate:**`",
+                      "migration", "settings key", "UI surface", "older test", "`.claude/devflow.md`",
+                      "`.claude/devflow.json`"):
+            with self.subTest(words=words):
+                self.assertIn(words, excludes)
+
+    def test_add_feature_keeps_implementer_verify_and_review(self):
+        runs = _section(SMALL_STEP, "## add-feature: how it runs")
+        for words in ("`devflow:implementer`", "`verify.py`", "`READY TO COMMIT`", "**not small**",
+                      "tools/plan_lint.py <plan> <N>`", "the maintainer's yes"):
+            with self.subTest(words=words):
+                self.assertIn(words, runs)
+        review = _section(SMALL_STEP, "## The review")
+        for words in ("One fresh `devflow:reviewer`", "Small step.", "**not small**", "**Edit bounds**",
+                      "**Escalate**"):
+            with self.subTest(words=words):
+                self.assertIn(words, review)
+
+    def test_fix_bug_keeps_the_diagnosis_and_the_failing_test(self):
+        runs = _section(SMALL_STEP, "## fix-bug: how it runs")
+        for words in ("`designer.diagnosis`", "failing test", "no locator", "Before step 2, do add-feature's items 1 and 2",
+                      "`Size small:` line sends the step to the full pipeline", "the small check"):
+            with self.subTest(words=words):
+                self.assertIn(words, runs)
+
+    def test_the_session_review_flags_a_small_run_without_the_line(self):
+        shared = _sessions_shared_line()
+        for words in ("a small step", "only on the step's `**Size:** small` line",
+                      "a small run without the line", "is a break", "keeps the diagnosis"):
             with self.subTest(words=words):
                 self.assertIn(words, shared)
 

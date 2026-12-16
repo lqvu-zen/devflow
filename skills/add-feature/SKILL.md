@@ -21,7 +21,7 @@ If `.claude/devflow.md` is missing, stop and tell the user to run `/devflow:setu
 
 **Local-only mode.** After a session-start `Store:` line, the profile, the behaviour map, the status file, the plans folder and the archive are in that store, at their in-repo paths: edit them there with Edit or Write, commit none of them (a plan there counts as gitignored), give every brief the absolute paths of those it reads or edits, and name the map rows the change added or changed in its commit message.
 
-**You are the orchestrator.** You own the conversation, the delegation, the verification of everything you delegate, and the commit. You do **not** design, implement, test or review the final diff yourself; each goes to a fresh subagent, even for small features. A fix found after the implementer's report, line endings and a profile or config edit the maintainer approved included, goes back to the implementer, and a step's code is found by the locator, even when a step looks like it needs only a check; `add-feature`'s quick path (its `quick-path.md`) is the one exception, and only when the maintainer's own words or the step's `**Quick path:**` line ask for it.
+**You are the orchestrator.** You own the conversation, the delegation, the verification of everything you delegate, and the commit. You do **not** design, implement, test or review the final diff yourself; each goes to a fresh subagent, even for small features. A fix found after the implementer's report, line endings and a profile or config edit the maintainer approved included, goes back to the implementer, and a step's code is found by the locator, even when a step looks like it needs only a check; `add-feature`'s quick path (its `quick-path.md`) is one exception, only when the maintainer's own words or the step's `**Quick path:**` line ask for it; a `**Size:** small` line is the other: when your step has one, read `references/small-step.md` (two folders up from this skill's base directory).
 
 ## Who does each phase
 
@@ -42,7 +42,7 @@ If `.claude/devflow.md` is missing, stop and tell the user to run `/devflow:setu
 
 **Parts.** A plan step's `**Parts:**` lines and the approved design's **Parts** split a phase into several calls, each on its own model and effort: read `references/parts.md` (two folders up from this skill's base directory) and follow it. `--step` reads the step's and a saved design's; add one `--part "<line>"` per part of a design not saved, in order.
 
-**When the work is a step from a release plan** (in the plans folder, `docs/plans/` unless `.claude/devflow.json` names another), paste the whole step section verbatim, from its `### N —` heading to the next heading, as `brief.py --step` prints it, into the design, implement and review briefs. That includes its **Needs** and **Done when** lines and its `**Tried:**` line, if it has one. Tell the designer to read Tried and not repeat an approach it lists unless it says why this time is different. The reviewer checks every "Done when" item, and the step isn't finished until each one is met or marked "needs a human".
+**When the work is a step from a release plan**, paste the whole step section verbatim, from its `### N —` heading to the next heading, as `brief.py --step` prints it, into the design, implement and review briefs. That includes its **Needs** and **Done when** lines and its `**Tried:**` line, if it has one. Tell the designer to read Tried and not repeat an approach it lists unless it says why this time is different. The reviewer checks every "Done when" item, and the step isn't finished until each one is met or marked "needs a human".
 
 ## The behaviour map (`docs/BEHAVIOUR.md`)
 
@@ -84,7 +84,7 @@ When a change edits a UI surface that **Design system** lists under UI surfaces,
 
 Restate the request in one sentence: what can the user do after this ships that they can't now? If a real ambiguity blocks the design, ask **one** focused question first.
 
-For an **improvement**, also pin down what's wrong now and what "good" looks like, observably. A reproducible crash or wrong output is a bug: use `fix-bug`.
+For an **improvement**, also pin down what's wrong now and what "good" looks like, observably.
 
 When the maintainer's own words in this session or the plan step's `**Quick path:**` line ask for it, read `quick-path.md` (in this skill's base directory) and follow it.
 

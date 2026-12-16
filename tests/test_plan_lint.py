@@ -189,6 +189,60 @@ class TestFindings(LintCase):
         self.assertEqual(self.run_tool("templates/plan.md", project=ROOT), (0, []))
 
 
+class TestSize(LintCase):
+    def setUp(self):
+        super().setUp()
+        write(self.repo / ".claude" / "devflow.md", "# P\n\n## Verify\n")
+
+    def sized(self, size, extra=None, files="`src/a.py`", who=None):
+        lines = [step(2, files=files).rstrip("\n"), f"**Size:** {size}"]
+        if extra:
+            lines.append(extra)
+        rows = None if who is None else [who_row(1), who, who_row(3)]
+        return plan([step(1), "\n".join(lines) + "\n", step(3)], who=rows)
+
+    def test_a_small_step_with_another_line_is_a_finding(self):
+        for label in ("Gate", "Parts", "Quick path", "Budget", "Interfaces"):
+            with self.subTest(label=label):
+                text = self.sized("small", f"**{label}:** something.")
+                self.assertEqual(self.lint(text), (1, [f"lint: step 2: Size small: its **{label}:** line"]))
+
+    def test_a_small_step_in_an_escalate_area_is_a_finding(self):
+        write(self.repo / ".claude" / "devflow.md", "# P\n\n## Escalate\n\n- `src/`\n\n## Verify\n")
+        self.assertEqual(self.lint(self.sized("small")), (1, [
+            "lint: step 2: Size small: its Files line names `src/a.py`, an **Escalate** area"]))
+
+    def test_a_size_other_than_small_is_a_finding(self):
+        self.assertEqual(self.lint(self.sized("medium")), (1, ['lint: step 2: Size: "medium" is not small']))
+
+    def test_a_small_step_given_to_another_skill_is_a_finding(self):
+        who = "| 2 Step 2 | coding session | `/devflow:manage-project` |"
+        self.assertEqual(self.lint(self.sized("small", who=who)), (1, [
+            "lint: step 2: Size small: its Who does what row names neither /devflow:add-feature "
+            "nor /devflow:fix-bug"]))
+
+    def test_a_clean_small_step_and_a_closed_steps_size_print_nothing(self):
+        self.assertEqual(self.lint(self.sized("small")), (0, []))
+        self.assertEqual(self.lint(self.sized("<optional, small>")), (0, []))
+        text = self.sized("medium", "**Gate:** x.")
+        done = [status_row(1), status_row(2, "done abc1234"), status_row(3)]
+        write(self.repo / PLAN_PATH, text.replace(status_row(2), done[1]))
+        self.assertEqual(self.run_tool(PLAN_PATH), (0, []))
+
+    def test_a_small_step_without_a_profile_prints_a_note(self):
+        (self.repo / ".claude" / "devflow.md").unlink()
+        self.assertEqual(self.lint(self.sized("small")), (0, [
+            "lint note: step 2: no .claude/devflow.md, Escalate areas not read"]))
+        self.assertEqual(self.lint(self.sized("small"), "2"), (0, [
+            "lint note: step 2: no .claude/devflow.md, Escalate areas not read"]))
+        self.assertEqual(self.lint(self.sized("small", "**Gate:** x."), "1"), (0, []))
+        self.assertEqual(self.lint(self.sized("small", "**Gate:** x.")), (1, [
+            "lint: step 2: Size small: its **Gate:** line",
+            "lint note: step 2: no .claude/devflow.md, Escalate areas not read"]))
+        self.assertEqual(self.lint(self.sized("medium")), (1, ['lint: step 2: Size: "medium" is not small']))
+        self.assertEqual(self.lint(plan()), (0, []))
+
+
 class TestCommandLine(LintCase):
     def test_a_step_argument_prints_only_that_steps_findings(self):
         text = plan([step(1, done=None), step(2, done=None), step(3)])
@@ -244,6 +298,14 @@ class TestCommandLine(LintCase):
                      "not in Order", "Files path not found", "no Done when", "Needs"):
             with self.subTest(kind=kind):
                 self.assertIn(kind, stream.getvalue())
+
+    def test_help_names_the_size_findings(self):
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream), self.assertRaises(SystemExit):
+            plan_lint.main(["--help"])
+        for text in ("Size", "Quick path", "Escalate", "fix-bug", "lint note", "a note may print"):
+            with self.subTest(text=text):
+                self.assertIn(text, stream.getvalue())
 
 
 if __name__ == "__main__":
