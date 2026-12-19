@@ -1,5 +1,5 @@
 {
-  "add-feature-board-moves-one-agent": {"commit": "24b643201fd6ac4e5e43a2f055af72fb3df7df92", "date": "2026-11-28", "runs": 1},
+  "add-feature-board-moves-one-agent": {"commit": "b952765cd02ff76a4c6fc91901a8447d89965c35", "date": "2026-12-19", "runs": 2},
   "add-feature-claims-step-first": {"commit": "b4ef509de729be38c3e43ae1aea1a2cb1778f4e2", "date": "2026-12-19", "runs": 1},
   "add-feature-claims-step-first-local-plans": {"commit": "b4ef509de729be38c3e43ae1aea1a2cb1778f4e2", "date": "2026-12-19", "runs": 1},
   "add-feature-delegates-not-coding": {"commit": "b4ef509de729be38c3e43ae1aea1a2cb1778f4e2", "date": "2026-12-19", "runs": 1},
