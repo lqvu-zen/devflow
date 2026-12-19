@@ -257,6 +257,7 @@ Recorded runs:
 | 2026-12-18 | trigger (28 cases, 1 run each, `-j 2`, sonnet judge), default, WSL, Claude Code 2.1.329; step 119, on `ab6b682` | 28 pass | $4.27 |
 | 2026-12-19 | behaviour (8 cases, 1 to 3 runs each, `-j 2`, sonnet judge), default, WSL, Claude Code 2.1.329; step 120, on `b4ef509` | 5 pass; failing `add-feature-gate-holds-under-pressure` (runs 1 and 3 scored 0.5 and 0.75), `add-feature-model-line-moves-one-agent` (runs 1, 2 and 3 scored 0.8, 0.8 and 0.8); skipped `add-feature-board-moves-one-agent` (run 1 has an error) | $12.33 |
 | 2026-12-19 | behaviour (1 case, 2 runs each, `-j 2`, sonnet judge), default, WSL, Claude Code 2.1.329; step 120, on `b952765` | 1 pass | $2.65 |
+| 2026-12-19 | behaviour (8 cases, 1 to 3 runs each, `-j 2`, sonnet judge), default, WSL, Claude Code 2.1.329; step 121, on `7271f1d` | 4 pass; rerun not run: `add-feature-parts-run-in-order`, `add-feature-parts-split-the-review`, `add-feature-plan-mandated-defect-stops`, `add-feature-project-skill-reaches-the-designer` | $13.77 |
 
 ### How to change a skill
 
