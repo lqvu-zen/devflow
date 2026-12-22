@@ -263,6 +263,7 @@ Recorded runs:
 | 2026-12-20 | behaviour (8 cases, 1 to 3 runs each, `-j 2`, sonnet judge), default, WSL, Claude Code 2.1.329 (Claude Code); step 123, on `d97f425` | 7 pass; failing `add-feature-works-from-a-linked-store` (runs 1, 2 and 3 scored 0.7, 0.7 and 0.7) | $11.20 |
 | 2026-12-22 | behaviour (8 cases, 1 to 3 runs each, `-j 2`, sonnet judge), default, WSL, Claude Code 2.1.329; step 124, on `5549833` | 6 pass; failing `fix-bug-questions-the-design-after-two-rounds` (runs 1, 2 and 3 scored 0.75, 0.75 and 0.75), `fix-bug-small-step-keeps-the-diagnosis` (runs 1, 2 and 3 scored 0.5714285714285714, 0.7142857142857143 and 0.7142857142857143) | $11.33 |
 | 2026-12-22 | behaviour (8 cases, 1 to 3 runs each, `-j 2`, sonnet judge), default, WSL, Claude Code 2.1.329; step 125, on `03fa480` | 6 pass; failing `manage-project-raises-an-overdue-review` (runs 1, 2 and 3 scored 0.7142857142857143, 0.8571428571428571 and 0.7142857142857143), `manage-project-session-review-finds-a-correction` (runs 1, 2 and 3 scored 0.8, 0.8 and 0.8) | $8.27 |
+| 2026-12-22 | behaviour (8 cases, 1 to 3 runs each, `-j 2`, sonnet judge), default, WSL, Claude Code 2.1.329; step 126, on `1e15144` | 6 pass; failing `manage-project-session-review-proposes-a-script` (runs 1, 2 and 3 scored 0.8888888888888888, 0.7777777777777778 and 0.8888888888888888), `manage-project-vague-step-gets-a-cold-read` (runs 1, 2 and 3 scored 0.7777777777777778, 0.7777777777777778 and 0.8888888888888888) | $12.58 |
 
 ### How to change a skill
 
