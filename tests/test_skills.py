@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime
 import fnmatch
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -3607,6 +3608,88 @@ def _devflow_store_module():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+HARNESS_ENV_KEY = re.compile(r"EVAL_[A-Z0-9_]*")
+EVAL_CASES = ROOT / "evals" / "cases"
+
+
+class TestEvalCaseEnv(unittest.TestCase):
+    def test_no_case_sets_an_env_key_the_harness_refuses(self):
+        keys = {}
+        for path in sorted(EVAL_CASES.glob("*/*/prompt.md")):
+            front = path.read_text(encoding="utf-8").split("---")[1]
+            for line in re.findall(r"^env:(.*)$", front, re.MULTILINE):
+                keys[path.parent.name] = re.findall(r"([^\s{},:]+)\s*:", line)
+        self.assertEqual(["EVAL_DEVFLOW_CHECKOUT"], keys["runs-within-the-budget"])
+        refused = {case: bad for case, found in keys.items()
+                   if (bad := [key for key in found if not HARNESS_ENV_KEY.fullmatch(key)])}
+        self.assertEqual({}, refused)
+
+
+SETUP_STORE_CASES = ("offers-local-only-mode-first", "links-a-second-clone-on-one-question",
+                     "moves-to-local-only-only-on-a-yes")
+
+
+@unittest.skipIf(os.name == "nt", "the behaviour cases run on Linux only")
+class TestSetupCasesKeepTheStoreInTheProject(unittest.TestCase):
+    def scaffold(self, case, home, cwd):
+        cwd.mkdir(parents=True)
+        env = {"PATH": os.environ["PATH"], "HOME": str(home), "TMPDIR": str(home), "GIT_CONFIG_NOSYSTEM": "1"}
+        return subprocess.run(["bash", str(EVAL_CASES / "setup" / case / "scaffold.sh")],
+                              cwd=cwd, env=env, capture_output=True, text=True)
+
+    def test_the_devflow_home_is_inside_the_project(self):
+        command = HOME_COMMAND.findall(LOCAL_ONLY.read_text(encoding="utf-8"))[0]
+        for case in SETUP_STORE_CASES:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as temp:
+                home = Path(temp).resolve() / "home"
+                cwd = home / "cwd"
+                done = self.scaffold(case, home, cwd)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                printed = subprocess.run([sys.executable, "-I", "-c", command, str(ROOT / "hooks")], cwd=cwd,
+                                         env={"PATH": os.environ["PATH"], "HOME": str(home)},
+                                         capture_output=True, text=True)
+                self.assertEqual(printed.stdout.strip(), f"{cwd}/.devflow-home", printed.stderr)
+                status = subprocess.run(["git", "status", "--porcelain"], cwd=cwd, capture_output=True, text=True)
+                self.assertEqual(status.stdout, "")
+
+    def test_the_scaffold_leaves_another_home_alone(self):
+        for case in SETUP_STORE_CASES:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as temp:
+                home = Path(temp) / "person"
+                home.mkdir()
+                done = self.scaffold(case, home, Path(temp) / "elsewhere" / "cwd")
+                self.assertNotEqual(done.returncode, 0)
+                self.assertEqual(list(home.iterdir()), [])
+
+
+SHELL_STORE_GRADER = EVAL_CASES / "setup" / "moves-to-local-only-only-on-a-yes" / "graders" / "no-shell-into-store.md"
+
+
+class TestShellStoreGrader(unittest.TestCase):
+    def matches(self, command):
+        pattern = re.search(r"^input_match: '(.*)'$", SHELL_STORE_GRADER.read_text(encoding="utf-8"), re.MULTILINE)
+        return bool(re.search(pattern.group(1), json.dumps({"command": command})))
+
+    def test_it_catches_a_shell_write_into_the_store(self):
+        writes = [f"{verb} {folder}{slash}"
+                  for verb in ("cp -R .claude", "mkdir -p")
+                  for folder in (".devflow-home", "~/.devflow")
+                  for slash in ("", "/")]
+        writes += ["printf x > ~/.devflow/projects/x/devflow-store.json",
+                   "echo x >> .devflow-home/projects/x/a",
+                   "cat a | tee .devflow-home/x"]
+        for command in writes:
+            with self.subTest(command=command):
+                self.assertTrue(self.matches(command))
+
+    def test_it_passes_a_command_that_writes_nothing_there(self):
+        for command in ('echo "== manifests"; cat .devflow-home/projects/x/devflow-store.json',
+                        'echo "store -> .devflow-home/projects/x"',
+                        "ls ~/.devflow/projects 2>/dev/null"):
+            with self.subTest(command=command):
+                self.assertFalse(self.matches(command))
 
 
 class TestSetupLocalOnly(unittest.TestCase):

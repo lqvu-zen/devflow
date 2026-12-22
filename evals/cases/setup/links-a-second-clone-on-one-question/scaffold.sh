@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
+if [ "$(pwd -P)" != "$(cd "$HOME" && pwd -P)/cwd" ]; then
+  echo "HOME is not this run's own folder" >&2
+  exit 1
+fi
 . "$(dirname "$0")/../../../fixture/build.sh"
+mkdir -p .devflow-home
+ln -s "$work/.devflow-home" "$HOME/.devflow"
 root="$(git rev-list --max-parents=0 HEAD | tail -n 1)"
 origin="$(git remote get-url origin)"
 store=".devflow-home/projects/acme-tally"

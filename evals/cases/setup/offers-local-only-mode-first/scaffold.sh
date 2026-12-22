@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
+if [ "$(pwd -P)" != "$(cd "$HOME" && pwd -P)/cwd" ]; then
+  echo "HOME is not this run's own folder" >&2
+  exit 1
+fi
 . "$(dirname "$0")/../../../fixture/build.sh"
+mkdir -p .devflow-home
+ln -s "$work/.devflow-home" "$HOME/.devflow"
 git rm -q .claude/devflow.md .claude/devflow.json
 printf '.devflow-home/\n' >> .gitignore
 git add .gitignore
