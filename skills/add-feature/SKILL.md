@@ -40,7 +40,7 @@ If `.claude/devflow.md` is missing, stop and tell the user to run `/devflow:setu
 
 **Model lines.** When a plan step has a `**Model:**` line, or the `devflow:*` agent types aren't listed, read `references/models.md` (two folders up from this skill's base directory) and follow it.
 
-**Parts.** A plan step's `**Parts:**` lines and the approved design's **Parts** split a phase into several calls, each on its own model and effort: read `references/parts.md` (two folders up from this skill's base directory) and follow it. `--step` reads the step's and a saved design's; add one `--part "<line>"` per part of a design not saved, in order.
+**Parts.** A plan step's `**Parts:**` lines and the approved design's **Parts** split a phase into calls: read `references/parts.md` (two folders up from this skill's base directory) and follow it. `--step` reads the step's and a saved design's; add one `--part "<line>"` per part of a design not saved, in order. Every final or stop report lists each part in order with role, model and result (an implementer's test result) and what the model check found.
 
 **When the work is a step from a release plan**, paste the whole step section verbatim, from its `### N —` heading to the next heading, as `brief.py --step` prints it, into the design, implement and review briefs. That includes its **Needs** and **Done when** lines and its `**Tried:**` line, if it has one. Tell the designer to read Tried and not repeat an approach it lists unless it says why this time is different. The reviewer checks every "Done when" item, and the step isn't finished until each one is met or marked "needs a human".
 
@@ -144,7 +144,7 @@ Match the commit style (`git log --oneline -5`), and carry the implementer's `Do
 
 Then wait for CI on the pushed commit with `python <plugin>/tools/ci_wait.py` (Bash with `timeout: 600000`). A red run makes its fix the next step, ahead of anything else; no run, or one still going, is not a pass: say so in the report.
 
-**Check the models.** Run the board command again without `--board`, with the same flags, `--escalated` if the implementer was escalated and `--diagnosis` in `fix-bug`. It lists each agent call's role, model, effort where recorded, and what was expected and from where. Put every mismatch, and what it could not read, in the report and the step's Status row.
+**Check the models.** Run the board command again without `--board`, with the same flags, `--escalated` if the implementer was escalated and `--diagnosis` in `fix-bug`. Put every mismatch, and what it could not read, in the report and the step's Status row.
 
 For a plan step, set its Status row to `done`, with the commit hash and one line on what landed, in the same commit or a `docs`-only one straight after.
 

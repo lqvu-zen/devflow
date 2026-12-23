@@ -36,6 +36,6 @@ The stop rules count rounds per step, not per part. The implementer's two fix ro
 
 ## Report and model check
 
-The final report lists each part with its role, the model it ran on and its result. The result is the test result for an implementer part, the verdict for a reviewer part, and PASS or FAIL for a tester part.
+Every final or stop report lists each part in order with role, model and result (an implementer's test result) and what the model check found. The result is the test result for an implementer part, the verdict for a reviewer part, and PASS or FAIL for a tester part.
 
-For the model check, give one `--part "<line>"` per part, in order, the same lines as the board command.
+For the model check, give one `--part "<line>"` per part, in order, the same lines as the board command. Run the model check before a stop report too.

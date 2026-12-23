@@ -1182,7 +1182,11 @@ OLD_ESCALATE_RULE = "except to escalate"
 DESIGNER_CALL = 'subagent_type: "devflow:designer"'
 DESIGNER = ROOT / "agents" / "designer.md"
 IMPLEMENTER = ROOT / "agents" / "implementer.md"
-PARTS_REPORT = "The final report lists each part with its role, the model it ran on and its result."
+PARTS_REPORT = (
+    "Every final or stop report lists each part in order with role, model and result "
+    "(an implementer's test result) and what the model check found."
+)
+PARTS_STOP_CHECK = "Run the model check before a stop report too."
 PARTS_REFERENCE = ROOT / "references" / "parts.md"
 PART_ROLE_AGENTS = (
     ROOT / "agents" / "locator.md",
@@ -1327,10 +1331,13 @@ class TestModelRules(unittest.TestCase):
         self.assertIn("one final whole-diff review", reference)
 
     def test_the_final_report_lists_each_parts_model_and_test_result(self):
-        self.assertIn(PARTS_REPORT, PARTS_REFERENCE.read_text(encoding="utf-8"))
+        report = _section(PARTS_REFERENCE, "## Report and model check")
+        self.assertIn(PARTS_REPORT, report)
+        self.assertIn(PARTS_STOP_CHECK, report)
         for path in (ADD_FEATURE, FIX_BUG):
             with self.subTest(path.parent.name):
                 self.assertIn("references/parts.md", _paragraph(path, "**Parts.**"))
+                self.assertIn(PARTS_REPORT, _paragraph(path, "**Parts.**"))
 
     def test_every_split_role_takes_a_part(self):
         for path in PART_ROLE_AGENTS:
