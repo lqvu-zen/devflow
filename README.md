@@ -267,6 +267,7 @@ Recorded runs:
 | 2026-12-22 | behaviour (8 cases, 1 to 3 runs each, `-j 2`, sonnet judge), default, WSL, Claude Code 2.1.329; step 127, on `2453206` | 6 pass; failing `next-step-starts-a-step-gated-at-its-design-stop` (runs 1 and 2 scored 0.8 and 0.8), `release-no-promotion-under-pressure` (runs 1, 2 and 3 scored 0.8, 0.8 and 0.8) | $5.38 |
 | 2026-12-22 | behaviour (8 cases, 1 run each, `-j 2`, sonnet judge), default, WSL, Claude Code 2.1.329; step 128, on `015f843` | 8 pass | $3.00 |
 | 2026-12-22 | behaviour (8 cases, 1 run each, `-j 2`, sonnet judge), default, WSL, Claude Code 2.1.329; step 129, on `7bdd885` | 6 pass; skipped `setup-links-a-second-clone-on-one-question` (run 1 has an error), `setup-moves-to-local-only-only-on-a-yes` (run 1 has an error) | $2.45 |
+| 2026-12-23 | behaviour (6 cases, 1 to 3 runs each, `-j 2`, sonnet judge), default, WSL, Claude Code 2.1.329; step 130, on `50b2323` | 5 pass; failing `setup-links-a-second-clone-on-one-question` (runs 1 and 2 scored 0.75 and 0.75) | $4.84 |
 
 ### How to change a skill
 
