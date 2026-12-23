@@ -1546,6 +1546,32 @@ class TestSplitReviewCaseGraders(unittest.TestCase):
                 self.assertEqual(after_calls, [i for i, call in enumerate(calls) if re.search(after, call)])
 
 
+MODEL_LINE_CASE = ROOT / "evals" / "cases" / "add-feature" / "model-line-moves-one-agent"
+
+
+class TestModelLineGrader(unittest.TestCase):
+    def test_the_check_counts_only_when_it_covers_the_steps_model_line(self):
+        fields, _ = ev.frontmatter((MODEL_LINE_CASE / "graders" / "checks-models.md").read_text(encoding="utf-8"))
+        pattern = ev.scalar(fields["input_match"])
+        covers = [
+            "python /p/tools/model_check.py --step docs/plans/release-0.3.0.md 2",
+            'python "/p/tools/model_check.py" . --step "docs/plans/release-0.3.0.md" 2 2>&1',
+            'python /p/tools/model_check.py --model "designer: Sonnet, medium; a one-function change."',
+            "python /p/tools/model_check.py --board --step docs/plans/release-0.3.0.md 2\n"
+            "python /p/tools/model_check.py --step docs/plans/release-0.3.0.md 2",
+        ]
+        misses = [
+            "python /p/tools/model_check.py",
+            "python /p/tools/model_check.py --board",
+            "python /p/tools/model_check.py --board --step docs/plans/release-0.3.0.md 2",
+            "python /p/tools/model_check.py --step docs/plans/release-0.3.0.md 2 --board",
+            "python /p/tools/model_check.py --step docs/plans/release-0.3.0.md 3",
+            "python /p/tools/model_check.py && python /p/hooks/session_start.py --step docs/plans/release-0.3.0.md 2",
+        ]
+        self.assertEqual([c for c in covers if not re.search(pattern, bash_call(c))], [])
+        self.assertEqual([c for c in misses if re.search(pattern, bash_call(c))], [])
+
+
 class TestNextStepByHandJudge(unittest.TestCase):
     def setUp(self):
         case = ROOT / "evals" / "cases" / "next-step" / "stops-at-a-by-hand-release"
