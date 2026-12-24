@@ -1970,6 +1970,15 @@ class TestPlanFormat(unittest.TestCase):
                 self.assertIn(words, reply)
         self.assertNotIn("you sort every returned question yourself", section)
 
+    def test_a_default_the_planner_chose_never_counts_as_an_answer(self):
+        said = _paragraph(MANAGE_PROJECT, "The brief gives the draft and the planner's open questions")
+        brief = said.split('*"', 1)[-1].split('"*', 1)[0]
+        self.assertIn("a default the planner chose settles nothing: its question is the maintainer's, or minor where any guess will do", brief)
+        self.assertNotIn("**answered** (the draft or code says where)", brief)
+        self.assertIn("the path of the plan it checked", said.split('*"', 1)[0])
+        reply = _paragraph(MANAGE_PROJECT, "**Bring the open questions to the maintainer**")
+        self.assertIn("never report a default in the planner's draft as settled", reply)
+
     def test_a_renamed_plan_keeps_its_was_note(self):
         text = _reattached_text(MANAGE_PROJECT)
         self.assertIn("When you rename a plan, keep ``(was `<old file name>`)`` in its status file row, so `<old name>-N` Needs still find it.", text)
