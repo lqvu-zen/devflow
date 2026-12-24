@@ -27,4 +27,4 @@ The agent the line reaches runs the skill. The orchestrator never runs a phase's
 
 ## Report
 
-The final report lists the skills each phase ran, from each agent's report, and any left out or not run, with why.
+Every final or stop report names each project skill a phase's agent ran, and that agent, from its own report. List any left out or not run, with why.

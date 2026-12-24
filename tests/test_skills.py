@@ -1838,11 +1838,13 @@ PROJECT_SKILLS_REFERENCE = ROOT / "references" / "project-skills.md"
 PROJECT_SKILLS_LINE = (
     "**Project skills.** When `.claude/devflow.md` has a **Project skills** section, read "
     "`references/project-skills.md` (two folders up from this skill's base directory) before step 2 and follow "
-    "it: each phase's line goes into that phase's brief."
+    "it: each phase's line goes into that phase's brief. Every final or stop report names each project "
+    "skill a phase's agent ran, and that agent, from its own report."
 )
 RELEASE_PROJECT_SKILLS_LINE = (
     "**Project skills.** When `.claude/devflow.md` has a **Project skills** section, read "
-    "`<base>/references/project-skills.md` before A6 and follow it: each phase's line goes into that phase's brief."
+    "`<base>/references/project-skills.md` before A6 and follow it: each phase's line goes into that phase's brief. "
+    "Every final or stop report names each project skill a phase's agent ran, and that agent, from its own report."
 )
 PROJECT_SKILLS_SENTENCE = (
     "Run each skill this line names with the Skill tool, at the point its note says, and use what it returns. "
@@ -1854,6 +1856,9 @@ PHASE_AGENTS = (
     ROOT / "agents" / "designer.md",
     ROOT / "agents" / "reviewer.md",
     RELEASE_PLUGIN / "agents" / "tester.md",
+)
+PROJECT_SKILLS_REPORT = (
+    "Every final or stop report names each project skill a phase's agent ran, and that agent, from its own report."
 )
 THREE_CHOICES = ("**use devflow with them**", "**devflow replaces them**", "**devflow off**")
 
@@ -1891,6 +1896,12 @@ class TestProjectSkills(unittest.TestCase):
                 tools = _tools(path)
                 self.assertTrue(tools is None or "Skill" in tools, tools)
         self.assertIsNone(_tools(IMPLEMENTER))
+
+    def test_every_report_names_the_project_skills_each_agent_ran(self):
+        self.assertIn(PROJECT_SKILLS_REPORT, _section(PROJECT_SKILLS_REFERENCE, "## Report"))
+        for path in (ADD_FEATURE, FIX_BUG, RELEASE):
+            with self.subTest(path.parent.name):
+                self.assertIn(PROJECT_SKILLS_REPORT, _paragraph(path, PROJECT_SKILLS_LEAD_IN))
 
 
 class TestSetupMapsProjectSkills(unittest.TestCase):

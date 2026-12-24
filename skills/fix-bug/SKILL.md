@@ -19,7 +19,7 @@ Everything specific to this project is in **`.claude/devflow.md`**: **Project**,
 
 **Local-only mode.** After a session-start `Store:` line, the profile, the behaviour map, the status file, the plans folder and the archive are in that store, at their in-repo paths: edit them there with Edit or Write, commit none of them (a plan there counts as gitignored), give every brief the absolute paths of those it reads or edits, and name the map rows the change added or changed in its commit message.
 
-**Project skills.** When `.claude/devflow.md` has a **Project skills** section, read `references/project-skills.md` (two folders up from this skill's base directory) before step 2 and follow it: each phase's line goes into that phase's brief.
+**Project skills.** When `.claude/devflow.md` has a **Project skills** section, read `references/project-skills.md` (two folders up from this skill's base directory) before step 2 and follow it: each phase's line goes into that phase's brief. Every final or stop report names each project skill a phase's agent ran, and that agent, from its own report.
 
 **Briefs.** Every profile section, plan step, Files line, map row and **Project skills** line a brief below carries is printed by one command, verbatim and labelled, and pasted whole: `--section "<heading>"` (repeatable), `--step <plan> <N>`, `--files`, `--rows <ID,ID>`, `--skills <phase>`. Write only what is yours: the request, the plan, the findings, the closing words. An `error:` line names a missing heading, step or row: stop and tell the maintainer. The command is `python <plugin>/tools/brief.py` (`tools/` is two folders up from this skill's base directory).
 

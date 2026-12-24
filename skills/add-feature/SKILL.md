@@ -13,7 +13,7 @@ description: 'Invoke this skill for every request to add or improve something th
 
 Everything specific to this project is in **`.claude/devflow.md`**: **Project**, **Where things live**, **Architecture rules**, **Verify**, **Edit bounds**, **Escalate**, **See it working** and **Design system**. Read it first. Paste **Architecture rules** whole and verbatim wherever a brief below says "the architecture rules".
 
-**Project skills.** When `.claude/devflow.md` has a **Project skills** section, read `references/project-skills.md` (two folders up from this skill's base directory) before step 2 and follow it: each phase's line goes into that phase's brief.
+**Project skills.** When `.claude/devflow.md` has a **Project skills** section, read `references/project-skills.md` (two folders up from this skill's base directory) before step 2 and follow it: each phase's line goes into that phase's brief. Every final or stop report names each project skill a phase's agent ran, and that agent, from its own report.
 
 **Briefs.** Every profile section, plan step, Files line, map row and **Project skills** line a brief below carries is printed by one command, verbatim and labelled, and pasted whole: `--section "<heading>"` (repeatable), `--step <plan> <N>`, `--files`, `--rows <ID,ID>`, `--skills <phase>`. Write only what is yours: the request, the plan, the findings, the closing words. An `error:` line names a missing heading, step or row: stop and tell the maintainer. The command is `python <plugin>/tools/brief.py` (`tools/` is two folders up from this skill's base directory).
 
@@ -44,8 +44,6 @@ If `.claude/devflow.md` is missing, stop and tell the user to run `/devflow:setu
 **When the work is a step from a release plan**, paste the whole step section verbatim, from its `### N —` heading to the next heading, as `brief.py --step` prints it, into the design, implement and review briefs. Tell the designer to read Tried and not repeat an approach it lists unless it says why this time is different. The reviewer checks every "Done when" item, and the step isn't finished until each one is met or marked "needs a human".
 
 ## The behaviour map (`docs/BEHAVIOUR.md`)
-
-The map lists each behaviour, **every surface** it appears on, and the test that guards it (or **untested**).
 
 Where `docs/BEHAVIOUR.md` has an **Areas** table, it is the map's index and each area's rows are in the file it names under `docs/behaviour/`; read the index, then only the area files you need.
 
