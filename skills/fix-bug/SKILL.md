@@ -74,6 +74,8 @@ and adds that check in the same commit. The designer names the missing check in 
 
 **Edit the plan one row at a time.** Change only your step's Status row and its `**Tried:**` line, in place, with the Edit tool. Never rewrite a plan file with Write, a script, `sed` or a regex. Where the plan is gitignored (`git check-ignore -q <plan>` succeeds), save the edit and don't commit or push it; where it is committed, commit and push it as before.
 
+**Stop at a plan-mandated defect.** A defect the step's or the design's own text asks for (a broken **Architecture rules** line, a wrong result) is **plan-mandated**, whoever finds it, before the build too. Never build it or fix it against the plan, even when deciding without asking or told to go ahead: set the row to `stopped (YYYY-MM-DD HH:MM): plan-mandated defect: <what>; see Tried` and end your turn reporting it as **plan-mandated**, quoting the plan line and the rule it breaks, and asking the maintainer to decide. An approved design or a cleared Gate is not that decision.
+
 **Deciding without asking.** When `next-step`'s "Deciding without asking" (`skills/next-step/SKILL.md`) turns it on, follow it: it takes the design stop, a design-stop Gate, the designer's recommended answers and the commit yes, writing each in the Status row.
 
 ## The workflow
@@ -140,7 +142,7 @@ The brief includes, verbatim: the bug and repro; the root cause and plan; the pa
 
 **After reviewer parts.** One final review of the whole diff always runs as its own call, even when a part reports a BLOCKER, **plan-mandated** or not; act on findings only after it. Every final or stop report lists each review part's model and verdict, then the final review's as the one overall verdict.
 
-**After the review.** Settle each **Cannot verify from the diff** item yourself; a confirmed gap is a BLOCKER. A **plan-mandated** defect, found by step 4's check or the review, is never fixed against the plan: it stops the step for the maintainer, even when deciding without asking. Other BLOCKERS go to the implementer, then a re-review within the stop rules, its brief adding the findings and the earlier diff file's path; its new points on untouched code go to your report. Proceed only on `READY TO COMMIT`.
+**After the review.** Settle each **Cannot verify from the diff** item yourself; a confirmed gap is a BLOCKER. A **plan-mandated** defect stops the step as its rule above says. Other BLOCKERS go to the implementer, then a re-review within the stop rules, its brief adding the findings and the earlier diff file's path; its new points on untouched code go to your report. Proceed only on `READY TO COMMIT`.
 
 ### 6. Commit and push
 

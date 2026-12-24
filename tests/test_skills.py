@@ -89,6 +89,7 @@ SHARED_RULES = {
     "**Keep to the step's Files line.**": BEFORE_YOU_START,
     "**Status and plan edits.**": BEFORE_YOU_START,
     "**Stop at a `**Gate:**` line.**": BEFORE_YOU_START,
+    "**Stop at a plan-mandated defect.**": BEFORE_YOU_START,
     "**Deciding without asking.**": BEFORE_YOU_START,
     "**Wait for the maintainer's yes.**": "The workflow",
     "**After the review.**": "The workflow",
@@ -2721,11 +2722,20 @@ class TestReviewSeesNewFiles(unittest.TestCase):
 
 AFTER_REVIEW = (
     "**After the review.** Settle each **Cannot verify from the diff** item yourself; a confirmed gap is a "
-    "BLOCKER. A **plan-mandated** defect, found by step 4's check or the review, is never fixed against the "
-    "plan: it stops the step for the maintainer, even when deciding without asking. Other BLOCKERS go to the "
+    "BLOCKER. A **plan-mandated** defect stops the step as its rule above says. Other BLOCKERS go to the "
     "implementer, then a re-review within the stop rules, its brief adding the findings and the earlier diff "
     "file's path; its new points on untouched code go to your report. Proceed only on `READY TO COMMIT`."
 )
+PLAN_MANDATED_LEAD = "**Stop at a plan-mandated defect.**"
+PLAN_MANDATED_STOP = (
+    "**Stop at a plan-mandated defect.** A defect the step's or the design's own text asks for (a broken "
+    "**Architecture rules** line, a wrong result) is **plan-mandated**, whoever finds it, before the build too. "
+    "Never build it or fix it against the plan, even when deciding without asking or told to go ahead: set the "
+    "row to `stopped (YYYY-MM-DD HH:MM): plan-mandated defect: <what>; see Tried` and end your turn reporting it "
+    "as **plan-mandated**, quoting the plan line and the rule it breaks, and asking the maintainer to decide. An "
+    "approved design or a cleared Gate is not that decision."
+)
+STOPPED_ROW = "sets its row to `stopped (YYYY-MM-DD HH:MM): <why>; <what is left>; see Tried`"
 PLAN_MANDATED = "**plan-mandated**"
 CANNOT_VERIFY = "**Cannot verify from the diff**"
 REVIEWER_OPENING_CLAIMS = (
@@ -2793,11 +2803,26 @@ class TestReviewerRigour(unittest.TestCase):
                     self.assertNotIn(old, text)
 
     def test_a_plan_mandated_defect_stops_for_the_maintainer_from_either_check(self):
-        for words in (PLAN_MANDATED, CANNOT_VERIFY, "found by step 4's check or the review",
-                      "is never fixed against the plan", "stops the step for the maintainer",
-                      "even when deciding without asking", "within the stop rules"):
+        for words in (PLAN_MANDATED, CANNOT_VERIFY, "stops the step as its rule above says",
+                      "within the stop rules"):
             with self.subTest(words=words):
                 self.assertIn(words, AFTER_REVIEW)
+        for words in ("whoever finds it, before the build too", "Never build it or fix it against the plan",
+                      "asking the maintainer to decide", "even when deciding without asking"):
+            with self.subTest(words=words):
+                self.assertIn(words, PLAN_MANDATED_STOP)
+
+    def test_the_plan_mandated_stop_is_the_same_words_where_each_skill_says_when_to_stop(self):
+        for path in (ADD_FEATURE, FIX_BUG):
+            with self.subTest(skill=path.parent.name):
+                self.assertEqual(_paragraph(path, PLAN_MANDATED_LEAD), PLAN_MANDATED_STOP)
+                self.assertEqual(_section_of(path, PLAN_MANDATED_LEAD), BEFORE_YOU_START)
+
+    def test_every_unfinished_stop_stamps_its_row_a_plan_mandated_defect_included(self):
+        claim = _paragraph(ADD_FEATURE, "**Claim your step before anything else.**")
+        stop = claim.partition("A session that stops without finishing")[2]
+        self.assertIn("a plan-mandated defect)", stop)
+        self.assertIn(STOPPED_ROW, stop)
 
     def test_the_reviewer_report_carries_both_labels(self):
         report = _section(REVIEWER, "## Report (diff mode)")
