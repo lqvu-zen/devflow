@@ -2061,6 +2061,22 @@ class TestSessionReview(unittest.TestCase):
         self.assertNotIn(-1, places)
         self.assertEqual(places, sorted(places))
 
+    def test_the_report_ends_by_asking_about_every_proposal(self):
+        section = _section(SESSIONS, "## Process escapes: review recent sessions")
+        ending = section[section.index("**rules nobody needed**"):section.index("4. **Gate:")]
+        for words in (
+            "End the report with **Proposals to approve**",
+            "every proposal above, script proposals included",
+            "approve or reject each by its number",
+            "never only the first",
+        ):
+            with self.subTest(words=words):
+                self.assertIn(words, ending)
+        gate = section[section.index("4. **Gate:"):section.index("Finish with")]
+        for words in ("one at a time", "a proposal with no answer is not approved"):
+            with self.subTest(words=words):
+                self.assertIn(words, gate)
+
     def test_an_approved_script_proposal_becomes_an_add_feature_step(self):
         section = _section(SESSIONS, "## Process escapes: review recent sessions")
         approval = section[section.index("4. **Gate:"):section.index("Finish with")]

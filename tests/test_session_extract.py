@@ -235,6 +235,31 @@ class Folders(SessionCase):
         self.assertEqual(extract.sessions_folder(str(self.folder), Path(self._tmp.name) / "none"),
                          self.folder)
 
+    def test_a_relative_project_path_finds_the_same_folder_as_the_absolute_one(self):
+        base = Path(self._tmp.name).resolve()
+        project = base / "my app"
+        (project / "src").mkdir(parents=True)
+        name = "".join(c if c.isascii() and c.isalnum() else "-" for c in str(project))
+        root = base / "projects"
+        (root / name).mkdir(parents=True)
+        write_session(root / name, "only", [record("user", "hi")])
+        self.addCleanup(os.chdir, os.getcwd())
+        for start, source in ((project, "."), (base, "my app"), (project / "src", "..")):
+            with self.subTest(source=source):
+                os.chdir(start)
+                buffer = StringIO()
+                with redirect_stdout(buffer):
+                    code = extract.main([source, "--out", str(self.out), "--projects-root", str(root)])
+                self.assertEqual((code, buffer.getvalue().splitlines()[-1]),
+                                 (0, f"wrote 1 files from {root / name}"))
+
+    def test_an_unknown_relative_project_path_gives_none(self):
+        base = Path(self._tmp.name).resolve()
+        (base / "projects" / "another-project").mkdir(parents=True)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(base)
+        self.assertIsNone(extract.sessions_folder(".", base / "projects"))
+
     def test_unknown_project_gives_none(self):
         self.assertIsNone(extract.sessions_folder("d:\\Nowhere", Path(self._tmp.name)))
 

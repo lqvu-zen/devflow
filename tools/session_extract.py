@@ -83,7 +83,7 @@ def sessions_folder(source: str, projects_root: Path) -> Path | None:
     if not projects_root.is_dir():
         return None
     existing = {child.name.casefold(): child for child in projects_root.iterdir() if child.is_dir()}
-    for name in folder_names(source):
+    for name in folder_names(source) + folder_names(str(path.resolve())):
         if name.casefold() in existing:
             return existing[name.casefold()]
     return None
