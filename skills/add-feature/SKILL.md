@@ -33,8 +33,7 @@ If `.claude/devflow.md` is missing, stop and tell the user to run `/devflow:setu
 | 4. Implement / test / fix | `devflow:implementer` | Sonnet (Opus, medium effort, when escalated) |
 | 4b. Verify | orchestrator (you) | session model |
 | 5. Review | `devflow:reviewer` | Opus, medium effort |
-| 6. Commit & push | orchestrator (you) | session model |
-| 7. Report | orchestrator (you) | session model |
+| 6. Commit & push, 7. Report | orchestrator (you) | session model |
 
 **The model board.** `python <plugin>/tools/model_check.py --board` (`tools/` is two folders up from this skill's base directory) prints each role's model and effort, where each comes from, and what to pass; on every agent call pass exactly what its `pass` column shows for that role (nothing where it shows nothing), and report each line it marks `floor` or `ignored`. Run it before step 2. **Run this skill from the session model the board's `orchestrator` row names.** An area **Escalate** names takes the `implementer.escalate` row; `fix-bug`'s diagnosis takes `designer.diagnosis`.
 
@@ -42,7 +41,7 @@ If `.claude/devflow.md` is missing, stop and tell the user to run `/devflow:setu
 
 **Parts.** A plan step's `**Parts:**` lines and the approved design's **Parts** split a phase into calls: read `references/parts.md` (two folders up from this skill's base directory) and follow it. `--step` reads the step's and a saved design's; add one `--part "<line>"` per part of a design not saved, in order. Every final or stop report lists each part in order with role, model and result (an implementer's test result) and what the model check found.
 
-**When the work is a step from a release plan**, paste the whole step section verbatim, from its `### N —` heading to the next heading, as `brief.py --step` prints it, into the design, implement and review briefs. That includes its **Needs** and **Done when** lines and its `**Tried:**` line, if it has one. Tell the designer to read Tried and not repeat an approach it lists unless it says why this time is different. The reviewer checks every "Done when" item, and the step isn't finished until each one is met or marked "needs a human".
+**When the work is a step from a release plan**, paste the whole step section verbatim, from its `### N —` heading to the next heading, as `brief.py --step` prints it, into the design, implement and review briefs. Tell the designer to read Tried and not repeat an approach it lists unless it says why this time is different. The reviewer checks every "Done when" item, and the step isn't finished until each one is met or marked "needs a human".
 
 ## The behaviour map (`docs/BEHAVIOUR.md`)
 
@@ -56,11 +55,11 @@ With no map yet, say so in the report, suggest `/devflow:setup` and go on.
 
 ## UI changes
 
-When a change edits a UI surface that **Design system** lists under UI surfaces, read `ui-changes.md` (in this skill's base directory) before step 3 and follow it: it says what the briefs, step 4's check and the report add.
+When a change edits a UI surface that **Design system** lists under UI surfaces, read `ui-changes.md` (in this skill's base directory) before step 3 and follow it.
 
 ## Before you start, and where you stop
 
-**Read your step with one command.** When the work is a step of a release plan, run `python <plugin>/hooks/session_start.py --step <plan> <N>` (`hooks/` is two folders up from this skill's base directory) before the claim, instead of searching the plan and gathering the facts by hand. It prints `Now:` (the local time with its offset), `HEAD:`, `CI on HEAD <sha>:` (each run on HEAD with its id), `Plan gitignored:` (`yes` or `no`, the answer to `git check-ignore -q <plan>`), `Models:` (the step's Model lines), the step's `Status row:`, `Who does what row:`, `Order:` and `Tried:` lines, and `Section:` followed by the step's section verbatim. A fact it prints as `unknown`, or a `gh` that failed, you check by hand as the rules below say. If it prints no `Section:` line, show its output and stop.
+**Read your step with one command.** When the work is a step of a release plan, run `python <plugin>/hooks/session_start.py --step <plan> <N>` (`hooks/` is two folders up from this skill's base directory) before the claim. It prints `Now:` (the local time with its offset), `HEAD:`, `CI on HEAD <sha>:` (each run on HEAD with its id), `Plan gitignored:` (`yes` or `no`), `Models:` (the step's Model lines), the step's `Status row:`, `Who does what row:`, `Order:` and `Tried:` lines, and `Section:` followed by the step's section verbatim. A fact it prints as `unknown`, or a `gh` that failed, you check by hand as the rules below say. If it prints no `Section:` line, show its output and stop.
 
 **Claim your step before anything else.** When the work is a step of a release plan, read its Status row first. A row that says `in progress` or starts `started` is held by another tab: say so and stop, unless the maintainer says the claim is stale. Otherwise set the row to `in progress (YYYY-MM-DD HH:MM)`, the date and time from the `Now:` line, before any other work. Where the plan is committed, commit that one line alone, by path (`git add <plan>`, then `git commit -m "Status: <release> step N in progress" -- <plan>`), and push it, also before any other work; keep the file's line endings (`git diff --stat` shows one changed line). A step closed without a build is claimed first like any other. A session that stops without finishing ("Still red", a `**Gate:**`, a second BLOCKERS) edits its row to say why it stopped and what is left, ending with "see Tried", so no claim goes stale; a finished step's row says `done` as usual. It also adds or extends a `**Tried:**` line under its step in the plan: one clause per approach, saying what it was and why it failed, with the path of any saved output. A later stop appends to the line and never rewrites earlier entries. Where the plan is committed, the Tried line is committed with the row, by path, the same way as the claim (`git commit -m "Status: <release> step N stopped" -- <plan>`), and pushed.
 
@@ -106,7 +105,7 @@ Agent({ description: "Design <feature>", subagent_type: "devflow:designer", prom
 
 Start it with **"Feature mode."** and paste, verbatim: the user's request (one paragraph); the **Where things live** table and the whole **Architecture rules** section; the excerpts, map rows and "already exists" findings from step 2; and: *"Design the smallest correct implementation. Do NOT write code; produce only a plan with the sections in your instructions. If something is ambiguous, list it as a question for the maintainer instead of guessing."*
 
-Show the user the plan and proceed once they agree (a bare "go ahead" counts as approval).
+Show the user the plan; proceed once they agree (a bare "go ahead" counts).
 
 ### 4. Implement, test and fix with a Sonnet agent
 
@@ -133,6 +132,8 @@ Agent({ description: "Review <feature>", subagent_type: "devflow:reviewer", prom
 ```
 
 The brief must include, verbatim: the original request; the approved plan; the path of a fresh diff file, new untracked files and their content included (never its text); the whole **Architecture rules** section; the map rows; the plan step's Done when, if any; and: *"Diff mode. Review ONLY the diff and the files it modifies. Do NOT edit anything. Report BLOCKERS, SUGGESTIONS and OK. If there are no blockers, end with the line 'READY TO COMMIT'."*
+
+**After reviewer parts.** One final review of the whole diff always runs as its own call, even when a part reports a BLOCKER, **plan-mandated** or not; act on findings only after it. Every final or stop report lists each review part's model and verdict, then the final review's as the one overall verdict.
 
 **After the review.** Settle each **Cannot verify from the diff** item yourself; a confirmed gap is a BLOCKER. A **plan-mandated** defect, found by step 4's check or the review, is never fixed against the plan: it stops the step for the maintainer, even when deciding without asking. Other BLOCKERS go to the implementer, then a re-review within the stop rules, its brief adding the findings and the earlier diff file's path; its new points on untouched code go to your report. Proceed only on `READY TO COMMIT`.
 

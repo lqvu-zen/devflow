@@ -1380,6 +1380,25 @@ class TestModelRules(unittest.TestCase):
         self.assertIn("--step PLAN N", run.stdout)
 
 
+AFTER_PARTS_LEAD = "**After reviewer parts.**"
+AFTER_PARTS = (
+    "**After reviewer parts.** One final review of the whole diff always runs as its own call, even when a part "
+    "reports a BLOCKER, **plan-mandated** or not; act on findings only after it. Every final or stop report "
+    "lists each review part's model and verdict, then the final review's as the one overall verdict."
+)
+
+
+class TestFinalReviewAfterParts(unittest.TestCase):
+    def test_a_final_review_follows_the_parts_before_any_finding_is_acted_on(self):
+        for path in (ADD_FEATURE, FIX_BUG):
+            with self.subTest(path.parent.name):
+                self.assertEqual(_paragraph(path, AFTER_PARTS_LEAD), AFTER_PARTS)
+                review = _subsection(path, "### 5.")
+                self.assertIn(AFTER_PARTS, review)
+                self.assertLess(review.index(AFTER_PARTS_LEAD), review.index("**After the review.**"))
+        self.assertIn(AFTER_PARTS, _section(PARTS_REFERENCE, "## Per role"))
+
+
 ATTRIBUTION_RULE = (
     "Where `.claude/devflow.json` sets `\"attribution\": \"none\"`, no commit or PR description "
     "carries a `Co-Authored-By:` line naming Claude or a \"Generated with Claude Code\" line, "
