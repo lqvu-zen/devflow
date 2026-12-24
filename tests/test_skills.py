@@ -2771,6 +2771,14 @@ REVIEWER_NEVER_FLAG = (
     "Never flags validation of input from outside the program, error handling that prevents data loss, "
     "security, or accessibility; a diff that drops one of those is a finding."
 )
+REVIEWER_NEVER_FLAG_HOLDS = (
+    "None of the four is flagged here or as extra under item 2, not even as a SUGGESTION: a plan that does not "
+    "name one, or says to build only the design, does not rule it out."
+)
+REVIEWER_OTHER_ITEMS_STAND = (
+    "Another item's finding about one (a bug in it, a missing map row, an untrue doc) stands, and asks for that "
+    "fix, never for taking the check out."
+)
 REVIEWER_REPORT_PHRASES = (
     "the evidence: the exact rule it breaks, quoted (architecture rule, plan text, map row, `CLAUDE.md` line), "
     "or a concrete input or path that fails. One with neither is a SUGGESTION.",
@@ -2847,6 +2855,13 @@ class TestReviewerRigour(unittest.TestCase):
                        REVIEWER_SIMPLICITY, REVIEWER_NEVER_FLAG):
             with self.subTest(phrase=phrase[:40]):
                 self.assertIn(phrase, checks)
+
+    def test_the_never_flag_list_beats_the_blocker_clause_and_a_suggestion(self):
+        item = _line_starting(_section(REVIEWER, "## What to check (diff mode)"), "9. **Simplicity**")
+        blocker_clause = "a BLOCKER when the step's text or the approved plan rules it out"
+        rule = f"{REVIEWER_NEVER_FLAG} {REVIEWER_NEVER_FLAG_HOLDS} {REVIEWER_OTHER_ITEMS_STAND}"
+        self.assertIn(blocker_clause, item)
+        self.assertIn(rule, item.partition(blocker_clause)[2])
 
     def test_the_numbered_items_keep_their_places(self):
         checks = _section(REVIEWER, "## What to check (diff mode)")
