@@ -124,7 +124,7 @@ Optional: put `.claude/ui-review.json` in the project to set the server URL, pag
 ## Requirements
 
 - `uv` on `PATH`. The hooks run as `uv run --no-project python …`, using only the standard library. `/devflow:setup` checks for it first and, if it is missing, stops and gives the install command.
-- Python 3.14 or newer for the hooks and tools (tested on 3.14 and 3.15 on Linux and Windows). `uv run --no-project python` uses the project's `.python-version` if it has one, otherwise a Python uv finds; `uv python install 3.14` adds one. On 3.13 they still run today but are not tested, and a later release may use a 3.14 feature: the guard would then ask "not checked" on every guarded call and session start would print nothing.
+- Python 3.14 or newer for the hooks and tools (tested on 3.14 and 3.15 on Linux, and on 3.15 on Windows). `uv run --no-project python` uses the project's `.python-version` if it has one, otherwise a Python uv finds; `uv python install 3.14` adds one. On 3.13 they still run today but are not tested, and a later release may use a 3.14 feature: the guard would then ask "not checked" on every guarded call and session start would print nothing.
 - A Claude Code version that supports a plugin's `userConfig` settings (see Your settings).
 - Node 22+ and Chrome, Edge or Chromium, only for `/devflow-ui:review-ui` on a web page.
 - `git`. `gh`, logged in, for the CI line, issues and releases.
@@ -136,7 +136,7 @@ Optional: put `.claude/ui-review.json` in the project to set the server URL, pag
 python -m unittest discover -s tests
 ```
 
-Run them on Python 3.14 or newer; CI runs them on 3.14 and 3.15 with deprecation warnings as errors. CI also runs `claude plugin validate` on the marketplace and the three plugins.
+Run them on Python 3.14 or newer; CI runs them on 3.14 (Linux) and 3.15 (Linux and Windows) with deprecation warnings as errors. `python tests/run_parallel.py` runs the same tests several modules at a time, as CI does. CI also runs `claude plugin validate` on the marketplace and the three plugins.
 
 `tests/test_guard.py` runs the RYOS guard's test cases against an RYOS-shaped config to show the generic guard behaves the same, and adds a Linux-style project and a minimal config. `tests/test_session_start.py` and `tests/test_checks.py` cover the other hook and the CI check; the CI-check tests use real throwaway git repositories.
 

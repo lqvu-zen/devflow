@@ -637,6 +637,32 @@ class TestPythonWiring(unittest.TestCase):
         text = (ROOT / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8")
         self.assertIn("PYTHONWARNINGS: error::DeprecationWarning", text)
 
+    def unittest_job(self):
+        text = (ROOT / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8").replace("\r", "")
+        found = re.search(r"^  unittest:\n(?:(?:    .*)?\n)+", text, re.MULTILINE)
+        self.assertIsNotNone(found, "test.yml has no unittest job")
+        return found.group(0)
+
+    def test_ci_runs_both_pythons_on_linux_and_the_newest_on_windows(self):
+        job = self.unittest_job()
+        systems = re.search(r"^        os: \[([^\]]*)\]", job, re.MULTILINE)
+        self.assertIsNotNone(systems)
+        excluded = re.search(r"^        exclude:\n((?:          .*\n)+)", job, re.MULTILINE)
+        self.assertIsNotNone(excluded)
+        pairs = set(re.findall(r"- os: (\S+)\n +python: \"([^\"]+)\"", excluded.group(1)))
+        jobs = {
+            (system.strip(), python)
+            for system in systems.group(1).split(",")
+            for python in self.matrix_pythons()
+        } - pairs
+        floor, newest = self.profile_pythons()
+        self.assertEqual(jobs, {("ubuntu-latest", floor), ("ubuntu-latest", newest), ("windows-latest", newest)})
+
+    def test_the_unittest_job_runs_every_module(self):
+        job = self.unittest_job()
+        self.assertEqual(re.findall(r"^ +run: (.*)$", job, re.MULTILINE), ["python tests/run_parallel.py"])
+        self.assertNotIn("continue-on-error", job)
+
 
 class TestNewBranchPush(_RepoCase):
     def test_a_first_push_checks_every_commit_main_lacks(self):

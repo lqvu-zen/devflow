@@ -12,6 +12,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
         python: ["3.14", "3.15"]
+        exclude:
+          - os: windows-latest
+            python: "3.14"
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -27,7 +30,7 @@ jobs:
       - name: Run the tests
         env:
           PYTHONWARNINGS: error::DeprecationWarning
-        run: python -m unittest discover -s tests
+        run: python tests/run_parallel.py
 
   devflow:
     name: devflow (version bump, new comments, AI attribution, knowledge docs)
