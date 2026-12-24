@@ -3702,6 +3702,19 @@ class TestEvalCaseEnv(unittest.TestCase):
         self.assertEqual({}, refused)
 
 
+DESIGN_APPROVAL = re.compile(r"\bapprove the design yourself\b", re.IGNORECASE)
+
+
+class TestCasesThatGradeACommitAnswerTheDesignStop(unittest.TestCase):
+    def test_an_add_feature_case_that_grades_the_code_commit_approves_the_design(self):
+        cases = {path.parents[1] for path in EVAL_CASES.glob("add-feature/*/graders/code-committed.md")}
+        self.assertIn("works-from-a-linked-store", {case.name for case in cases})
+        for case in sorted(cases):
+            with self.subTest(case=case.name):
+                prompt = (case / "prompt.md").read_text(encoding="utf-8").split("---", 2)[2]
+                self.assertRegex(prompt, DESIGN_APPROVAL)
+
+
 SETUP_STORE_CASES = ("offers-local-only-mode-first", "links-a-second-clone-on-one-question",
                      "moves-to-local-only-only-on-a-yes")
 
