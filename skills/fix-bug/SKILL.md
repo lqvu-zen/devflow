@@ -138,7 +138,7 @@ When the agent returns, **verify**: run `python <plugin>/tools/verify.py --step 
 Agent({ description: "Review fix for <bug>", subagent_type: "devflow:reviewer", prompt: <self-contained brief> })
 ```
 
-The brief includes, verbatim: the bug and repro; the root cause and plan; the path of a fresh diff file, new untracked files and their content included (never its text); the whole **Architecture rules** section; the map rows; and: *"Diff mode. Review ONLY the diff and the files it modifies. Confirm the change fixes the stated root cause, and that the regression test covers the bug and would go red under its `Fails if:` change. Do NOT edit anything. Report BLOCKERS, SUGGESTIONS and OK. If there are no blockers, end with 'READY TO COMMIT'."*
+The brief includes, verbatim: the bug and repro; the root cause and plan; the path of the diff file the latest `verify.py` run printed (never its text, never another file); the whole **Architecture rules** section; the map rows; and: *"Diff mode. Review ONLY the diff and the files it modifies. Confirm the change fixes the stated root cause, and that the regression test covers the bug and would go red under its `Fails if:` change. Do NOT edit anything. Report BLOCKERS, SUGGESTIONS and OK. If there are no blockers, end with 'READY TO COMMIT'."*
 
 **After reviewer parts.** One final review of the whole diff always runs as its own call, even when a part reports a BLOCKER, **plan-mandated** or not; act on findings only after it. Every final or stop report lists each review part's model and verdict, then the final review's as the one overall verdict.
 

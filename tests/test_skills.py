@@ -2658,7 +2658,7 @@ REVIEW_DIFF_VERIFY = (
     "file it prints, new untracked files and their content included:"
 )
 REVIEW_DIFF_BRIEF = (
-    "the path of a fresh diff file, new untracked files and their content included (never its text)"
+    "the path of the diff file the latest `verify.py` run printed (never its text, never another file)"
 )
 REVIEW_DIFF_NEW_FILES = "new untracked files and their content included"
 REVIEWER_DIFF_FILE = "tracked changes and new untracked files with their content"
@@ -2691,13 +2691,11 @@ class TestReviewSeesNewFiles(unittest.TestCase):
                 self.assertIn(REVIEW_DIFF_BRIEF, review)
                 self.assertEqual(path.read_text(encoding="utf-8").count(REVIEW_DIFF_BRIEF), 1)
 
-    def test_both_name_new_untracked_files_and_their_content(self):
-        for words in (REVIEW_DIFF_VERIFY, REVIEW_DIFF_BRIEF):
-            with self.subTest(words=words):
-                self.assertIn(REVIEW_DIFF_NEW_FILES, words)
+    def test_the_verify_check_names_new_untracked_files_and_their_content(self):
+        self.assertIn(REVIEW_DIFF_NEW_FILES, REVIEW_DIFF_VERIFY)
         for path in (ADD_FEATURE, FIX_BUG):
             with self.subTest(skill=path.parent.name):
-                self.assertEqual(path.read_text(encoding="utf-8").count(REVIEW_DIFF_NEW_FILES), 2)
+                self.assertEqual(path.read_text(encoding="utf-8").count(REVIEW_DIFF_NEW_FILES), 1)
 
     def test_no_brief_pastes_the_diff(self):
         for path in (ADD_FEATURE, FIX_BUG):

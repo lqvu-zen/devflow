@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import stat as file_modes
 import subprocess
 import sys
 import time
@@ -58,6 +59,14 @@ def is_secret(top, name, secrets):
             or guard.names_place(guard.flat(f"{top}/{name}"), folders))
 
 
+def is_special(top, name):
+    try:
+        mode = os.lstat(os.path.join(top, name)).st_mode
+    except OSError:
+        return False
+    return not (file_modes.S_ISREG(mode) or file_modes.S_ISLNK(mode))
+
+
 def project_secrets(top):
     try:
         found = devflow_store.find(Path(top))
@@ -89,7 +98,8 @@ def build(top, git_dir, secrets):
         new = new_files(top)
         secret = [n for n in new if is_secret(top, n, secrets)]
         nested = [n for n in new if n.endswith("/") and n not in secret]
-        shown = [n for n in new if n not in secret and n not in nested]
+        special = [n for n in new if n not in secret and n not in nested and is_special(top, n)]
+        shown = [n for n in new if n not in secret and n not in nested and n not in special]
         if shown:
             git(top, "add", "-N", "--pathspec-from-file=-", "--pathspec-file-nul",
                 env=dict(env, GIT_LITERAL_PATHSPECS="1"), stdin=pathspecs(shown))
@@ -105,6 +115,7 @@ def build(top, git_dir, secrets):
         temp_index.unlink(missing_ok=True)
     notes = [f"new file {n}: content left out, named like a secret\n" for n in secret]
     notes += [f"new folder {n}: its own git repository, content left out\n" for n in nested]
+    notes += [f"new file {n}: not a regular file, content left out\n" for n in special]
     out = folder / f"{stamp}.diff"
     out.write_bytes(diff + "".join(notes).encode("utf-8", "surrogateescape"))
     return out, stat.decode("utf-8", "replace")

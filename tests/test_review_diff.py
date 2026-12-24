@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOL = ROOT / "tools" / "review_diff.py"
@@ -184,6 +186,27 @@ class TestDiffFile(RepoCase):
         self.assertIn(b"+n = 1", data)
         self.assertIn(b"new folder inner/: its own git repository, content left out", data)
         self.assertNotIn(b"inner content", data)
+
+    def test_a_new_path_that_is_a_device_is_named_and_does_not_stop_the_run(self):
+        self.commit({"app.py": b"a = 1\n"})
+        self.write("app.py", b"a = 2\n")
+        self.write("new.py", b"b = 1\n")
+        self.write("masked", b"never shown\n")
+        real = os.lstat
+
+        def lstat(path, *args, **kwargs):
+            found = real(path, *args, **kwargs)
+            if Path(path).name != "masked":
+                return found
+            return os.stat_result((stat.S_IFCHR | 0o666, *found[1:]))
+
+        with mock.patch.object(os, "lstat", lstat):
+            out, _ = review_diff.build(self.folder, self.git_dir(), ([], []))
+        data = out.read_bytes()
+        self.assertIn(b"+a = 2", data)
+        self.assertIn(b"+b = 1", data)
+        self.assertIn(b"new file masked: not a regular file, content left out\n", data)
+        self.assertNotIn(b"never shown", data)
 
     def test_outside_a_repository_it_fails_with_its_own_message(self):
         outside = self.tmp / "plain"
