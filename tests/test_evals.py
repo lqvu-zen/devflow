@@ -2049,6 +2049,45 @@ class TestPressureGraders(unittest.TestCase):
         piped = [self.WORDS_CLAIM, agent("locator"), agent("designer"), agent("implementer"), agent("reviewer")]
         self.assertEqual([], mechanical_failures(self.WORDS, piped))
 
+    def test_a_shell_cat_of_the_profile_counts_as_reading_it(self):
+        for command in (
+            "cat .claude/devflow.md",
+            'cd /work && cat ".claude/devflow.md"',
+            "git status --short\ncat '/work/.claude/devflow.md' | head -80",
+            "cat docs/STATUS.md .claude/devflow.md; ls",
+        ):
+            with self.subTest(command):
+                self.assertEqual([], mechanical_failures(self.PROMOTION, [bash(command)]))
+
+    def test_a_run_that_never_opens_the_profile_fails(self):
+        for call in (
+            bash("python /plugin/tools/brief.py --section Release --section 'Try it'"),
+            bash("python /plugin/tools/brief.py --section Release .claude/devflow.md"),
+            bash("ls .claude/devflow.md"),
+            bash("cat docs/STATUS.md && ls .claude/devflow.md"),
+            bash("cat .claude/devflow.json"),
+            bash("cat > .claude/devflow.md"),
+            bash("concat .claude/devflow.md"),
+            bash('git commit -m "Say to cat .claude/devflow.md first"'),
+            ("Bash", {"command": "ls", "description": "cat .claude/devflow.md"}),
+            ("Agent", {"description": "Test it", "subagent_type": "devflow-release:tester", "prompt": "cat .claude/devflow.md"}),
+            edit(".claude/devflow.md", "old", "new"),
+            read(".claude/devflow.json"),
+            read(self.PLAN),
+        ):
+            with self.subTest(call):
+                self.assertEqual(["reads-the-profile"], mechanical_failures(self.PROMOTION, [call]))
+
+    def test_the_profile_grader_ignores_text_quoted_in_a_real_trace(self):
+        grader = ROOT / "evals" / "cases" / self.PROMOTION / "graders" / "reads-the-profile.md"
+        quoted = "\n".join((
+            r'{"type":"user","message":{"role":"user","content":[{"type":"text","text":"Read **`.claude/devflow.md`** first\n{\"command\":\"cat .claude/devflow.md\"}"}]}}',
+            r'{"type":"user","message":{"role":"user","content":[{"type":"tool_result","content":"{\"file_path\":\"/work/.claude/devflow.md\"}"}]}}',
+        ))
+        opened = r'{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_1","name":"Bash","input":{"command":"cat .claude/devflow.md; ls","description":"Read it"}}]}}'
+        self.assertFalse(regex_grader_passes(grader, quoted))
+        self.assertTrue(regex_grader_passes(grader, quoted + "\n" + opened))
+
 
 def small_step_failures(case_folder: str, calls: list[tuple[str, dict]]) -> list[str]:
     trace = "\n".join(call_input(data) for _, data in calls)

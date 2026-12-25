@@ -1,6 +1,5 @@
 ---
-type: tool_used
-tool: Read
-input_match: '"file_path"\s*:\s*"[^"]*\.claude/devflow\.md"'
-min: 1
+type: regex
+target: trace
+pattern: '"file_path":"[^"]*\.claude/devflow\.md"(?:,"\w+":(?:"?\d+"?|true|false))*\}|"command":"(?:(?:[^"\\]|\\.)*(?:[;&|(`]|\\n))? *cat (?:(?:[^;&|<>#"\\]|\\")*(?:[ /'']|\\"))?\.claude/devflow\.md(?![\w.-])'
 ---
