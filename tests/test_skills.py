@@ -2268,6 +2268,10 @@ class TestUiReport(unittest.TestCase):
 
 ROUTING_NAME = "When to read an area's doc first"
 DOCS_ALLOWED = "the behaviour map, the area docs, and the plan's own Status row"
+FILES_LINE_IN_BRIEFS = (
+    "Paste the Files line into every brief but the locator's, with: *\"The behaviour map and the area docs are "
+    "always allowed too: update any this change makes untrue.\"*"
+)
 DOCS_LINES_CLAUSE = "carry the implementer's `Docs-unaffected:` lines"
 AGENT_DOC_RULES = {
     "locator.md": ("**Read the area docs first.**", ROUTING_NAME, "headed `<doc path> § <section>`"),
@@ -2284,6 +2288,13 @@ class TestKnowledgeDocsRules(unittest.TestCase):
         for path in (ADD_FEATURE, FIX_BUG):
             with self.subTest(skill=path.parent.name):
                 self.assertIn(DOCS_ALLOWED.lower(), path.read_text(encoding="utf-8").lower())
+
+    def test_every_brief_carries_the_files_line_exception(self):
+        for path, lead in ((ADD_FEATURE, "**Keep to the step's Files line.**"),
+                           (FIX_BUG, "**Read your step with one command**")):
+            with self.subTest(skill=path.parent.name):
+                self.assertIn(FILES_LINE_IN_BRIEFS, _paragraph(path, lead))
+                self.assertEqual(path.read_text(encoding="utf-8").count(FILES_LINE_IN_BRIEFS), 1)
 
     def test_both_skills_carry_the_docs_unaffected_lines_into_the_commit(self):
         for path in (ADD_FEATURE, FIX_BUG):
