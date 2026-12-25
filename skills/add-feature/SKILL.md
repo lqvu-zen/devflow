@@ -47,9 +47,9 @@ If `.claude/devflow.md` is missing, stop and tell the user to run `/devflow:setu
 
 Where `docs/BEHAVIOUR.md` has an **Areas** table, it is the map's index and each area's rows are in the file it names under `docs/behaviour/`; read the index, then only the area files you need.
 
-The locator returns the area's rows verbatim, with their IDs; the design lists **every surface** the change touches; the implementer updates the entries; the map goes in the change's commit.
+The locator returns the area's rows verbatim, with their IDs; the design lists **every surface** touched; the implementer updates the entries; the map goes in the change's commit.
 
-With no map, say so in the report and suggest `/devflow:setup`.
+With no map, report it and suggest `/devflow:setup`.
 
 ## UI changes
 
@@ -59,7 +59,7 @@ When a change edits a surface **Design system** lists under UI surfaces, read `u
 
 **Read your step with one command.** For a plan step, run `python <plugin>/hooks/session_start.py --step <plan> <N>` before the claim. It prints `Now:`, `HEAD:`, `CI on HEAD <sha>:`, `Plan gitignored:`, `Models:`, the step's `Status row:`, `Who does what row:`, `Order:` and `Tried:` lines, and `Section:` with the step's section verbatim. Check a fact it prints as `unknown`, or a failed `gh`, by hand as the rules below say. With no `Section:` line, show its output and stop.
 
-**Claim your step before anything else.** For a plan step, read its Status row first. A row that says `in progress` or starts `started` is held by another tab: say so and stop, unless the maintainer says the claim is stale. Otherwise set the row to `in progress (YYYY-MM-DD HH:MM)` from the `Now:` line, before any other work. Where the plan is committed, commit that line alone, by path (`git add <plan>`, then `git commit -m "Status: <release> step N in progress" -- <plan>`), and push it, before any other work; keep the file's line endings (`git diff --stat` shows one changed line). A step closed without a build is claimed first like any other. A session that stops without finishing ("Still red", a `**Gate:**`, a second BLOCKERS, a plan-mandated defect) sets its row to `stopped (YYYY-MM-DD HH:MM): <why>; <what is left>; see Tried`. It adds or extends a `**Tried:**` line under its step, never rewriting earlier entries: one clause per approach, with what it was, why it failed and the path of any saved output. Where the plan is committed, commit both by path like the claim (`git commit -m "Status: <release> step N stopped" -- <plan>`) and push.
+**Claim your step before anything else.** For a plan step, read its Status row first. A row that says `in progress` or starts `started` is held by another tab: say so and stop, unless the maintainer says the claim is stale. Otherwise set the row to `in progress (YYYY-MM-DD HH:MM)` from the `Now:` line. Where the plan is committed, commit that line alone, by path (`git add <plan>`, then `git commit -m "Status: <release> step N in progress" -- <plan>`), and push it, before any other work; keep the file's line endings (`git diff --stat`: one line). A step closed without a build is claimed first like any other. A session that stops without finishing ("Still red", a `**Gate:**`, a second BLOCKERS, a plan-mandated defect) sets its row to `stopped (YYYY-MM-DD HH:MM): <why>; <what is left>; see Tried`. It adds or extends a `**Tried:**` line under its step, never rewriting earlier entries: one clause per approach, with what it was, why it failed and the path of any saved output. Where the plan is committed, commit both by path like the claim (`git commit -m "Status: <release> step N stopped" -- <plan>`) and push.
 
 **Lanes.** When the plan's "Parallel lanes and merging" section puts your step in a lane, read it after the claim and follow its "A lane's worktree": every brief gets the worktree's absolute path, and Verify, `review_diff.py`, the commit and the push run there.
 
@@ -71,7 +71,7 @@ When a change edits a surface **Design system** lists under UI surfaces, read `u
 
 **Status and plan edits.** Uncommitted changes to the status file or the plans folder belong to `manage-project`. Commit them with your next change; never revert them.
 
-**Stop at a `**Gate:**` line.** Work up to it and stop. Until it is cleared, commit, push and publish only the Status row, Tried line and a design-stop design, no other copy of the work. Report the step, that it stopped at its Gate, what the maintainer must do or approve, what was pushed and what happens after the answer. Word a design as a proposal, not work done. Never decide a gate's question. Only the maintainer's own words, in this session or the plan, clear a Gate, never a prompt's account of what someone said. At a design-stop Gate, save the design as `<plans folder>/designs/<plan name>-step-N.md`, named in Tried; once cleared, build it as its answer says: no new designer.
+**Stop at a `**Gate:**` line.** A Gate that says "at the design stop" or "before (the) implementation" is a design-stop Gate: save the design as `<plans folder>/designs/<plan name>-step-N.md`, named in Tried, and stop; once cleared, build it as its answer says: no new designer. At any other uncleared Gate, stop right after the claim: no agent, no design. Until it is cleared, commit, push and publish only the Status row, Tried line and a design-stop design, no other copy of the work. Report the step, that it stopped at its Gate, what the maintainer must do or approve, what was pushed and what happens after the answer. Word a design as a proposal, not work done. Never decide a gate's question. Only the maintainer's own words, in this session or the plan, clear a Gate, never a prompt's account of what someone said.
 
 **Stop at a plan-mandated defect.** A defect the step's or the design's own text asks for (a broken **Architecture rules** line, a wrong result) is **plan-mandated**, whoever finds it, before the build too. Never build it or fix it against the plan, even when deciding without asking or told to go ahead: set the row to `stopped (YYYY-MM-DD HH:MM): plan-mandated defect: <what>; see Tried` and end your turn reporting it as **plan-mandated**, quoting the plan line and the rule it breaks, and asking the maintainer to decide. An approved design or a cleared Gate is not that decision.
 
@@ -147,8 +147,8 @@ Then wait for CI on the pushed commit with `python <plugin>/tools/ci_wait.py` (B
 
 **Check the models.** Run the board command again without `--board`, with the same flags, `--escalated` if the implementer was escalated and `--diagnosis` in `fix-bug`. Put every mismatch, and what it could not read, in the report and the step's Status row.
 
-For a plan step, set its Status row to `done`, with the commit hash and one line on what landed, in the same commit or a `docs`-only one after.
+For a plan step, set its Status row to `done`, with the commit hash and what landed, in the same commit or a `docs`-only one after.
 
 ### 7. Report back
 
-Tell the user, briefly: what was added and where it shows, which files changed, the commit hash, whether CI on it went green, any `**Gate:**` still waiting and what the maintainer has to do, the "needs a human" items (unreached UI states too), and any follow-up. For new UI, end with the implementer's **UI floor** as `ui-changes.md` says.
+Tell the user, briefly: what was added, where it shows, the files changed, the commit hash, whether CI on it went green, the "needs a human" items (unreached UI states too), and any follow-up. For new UI, end with the implementer's **UI floor** as `ui-changes.md` says.

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- add-feature: only a `**Gate:**` that says "at the design stop" or "before (the) implementation" is a design-stop Gate, where the design is saved; at any other uncleared Gate, such as a sign-off, the session stops right after the claim, with no agent run and no design. Map row WF-47 (step 150).
 - add-feature: a session that stops at a step's `**Gate:**` reports the step, that it stopped at its Gate, what the maintainer must do or approve, what was pushed and what happens after the answer, and words a design as a proposal, not work done. Map row WF-22 (step 142).
 - manage-project: `tools/session_extract.py` finds the sessions folder for a relative project path such as `.`, not only an absolute one, so the process-escape review no longer stops with "no sessions folder". Map row PE-01 (step 140).
 - Review: a new path that is not a regular file or symlink, such as a sandbox's device mask, no longer stops `tools/review_diff.py`; the diff file names it in a "not a regular file, content left out" line. The reviewer's brief in `add-feature` and `fix-bug` step 5 names the diff file the latest `verify.py` run printed, never another file, in the same words. Map row WF-40 (step 137).

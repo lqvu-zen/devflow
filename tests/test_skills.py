@@ -3875,6 +3875,9 @@ GATE_REPORT = (
     "what was pushed and what happens after the answer.",
     "Word a design as a proposal, not work done.",
 )
+GATE_AT_DESIGN = "\"at the design stop\" or \"before (the) implementation\""
+NEXT_STEP_GATE_AT_DESIGN = "\"at the design stop\" or \"before implementation\""
+GATE_ELSEWHERE = "At any other uncleared Gate, stop right after the claim: no agent, no design."
 
 
 class TestGateClearing(unittest.TestCase):
@@ -3892,6 +3895,13 @@ class TestGateClearing(unittest.TestCase):
         for part in GATE_REPORT:
             with self.subTest(part):
                 self.assertIn(part, rule)
+
+    def test_only_a_gate_worded_for_the_design_is_a_design_stop_gate(self):
+        rule = _paragraph(ADD_FEATURE, GATE_RULE)
+        self.assertIn(GATE_AT_DESIGN, rule)
+        self.assertIn(NEXT_STEP_GATE_AT_DESIGN, _section(NEXT_STEP, DECIDING_HEADING))
+        self.assertIn(GATE_ELSEWHERE, rule)
+        self.assertNotIn("Work up to it", rule)
 
 
 if __name__ == "__main__":
