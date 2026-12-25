@@ -3855,6 +3855,11 @@ GATE_COMMITS = (
     "Until it is cleared, commit, push and publish only the Status row, Tried line and a design-stop design, "
     "no other copy of the work."
 )
+GATE_REPORT = (
+    "Report the step, that it stopped at its Gate, what the maintainer must do or approve, "
+    "what was pushed and what happens after the answer.",
+    "Word a design as a proposal, not work done.",
+)
 
 
 class TestGateClearing(unittest.TestCase):
@@ -3866,6 +3871,12 @@ class TestGateClearing(unittest.TestCase):
 
     def test_a_stop_at_a_gate_commits_no_copy_of_the_work(self):
         self.assertIn(GATE_COMMITS, _paragraph(ADD_FEATURE, GATE_RULE))
+
+    def test_a_stop_at_a_gate_has_a_report_of_its_own(self):
+        rule = _paragraph(ADD_FEATURE, GATE_RULE)
+        for part in GATE_REPORT:
+            with self.subTest(part):
+                self.assertIn(part, rule)
 
 
 if __name__ == "__main__":
