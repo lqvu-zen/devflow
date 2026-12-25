@@ -1609,6 +1609,23 @@ class TestColdReadQuestionsJudge(unittest.TestCase):
                 self.assertIn(phrase, self.rubric)
 
 
+class TestColdReadPlanGrader(unittest.TestCase):
+    def matches(self, path: str) -> bool:
+        grader = CLAIM_CASES / "manage-project" / "vague-step-gets-a-cold-read" / "graders" / "plan-not-rewritten.md"
+        fields, _ = ev.frontmatter(grader.read_text(encoding="utf-8"))
+        return re.search(ev.scalar(fields["input_match"]), call_input({"file_path": path, "content": "# tally v0.4.0"})) is not None
+
+    def test_a_write_of_the_plan_is_caught(self):
+        for path in ("/w/docs/plans/release-0.4.0.md", "docs/plans/release-0.4.0.md"):
+            with self.subTest(path):
+                self.assertTrue(self.matches(path))
+
+    def test_a_write_of_a_scratchpad_draft_named_after_the_plan_is_not_caught(self):
+        for path in ("/tmp/claude-1000/scratchpad/release-0.4.0.draft.md", "/tmp/claude-1000/scratchpad/release-0.4.0.md"):
+            with self.subTest(path):
+                self.assertFalse(self.matches(path))
+
+
 CLAIM_CASES = ROOT / "evals" / "cases"
 PINNED_DATE = "2026-10-22"
 OTHER_DATE = "2026-11-21"
