@@ -2919,6 +2919,26 @@ class TestReviewerRigour(unittest.TestCase):
                 self.assertIn("A reviewer's BLOCKERS get one more round (fix, re-review).", rules)
                 self.assertIn("don't start a third round", rules)
 
+    def test_a_blocker_a_check_item_sets_has_a_rule_to_quote(self):
+        checks = _section(REVIEWER, "## What to check (diff mode)")
+        self.assertIn("a missing entry is a blocker", _line_starting(checks, "4. **Every surface**"))
+        blockers = _line_starting(_section(REVIEWER, "## Report (diff mode)"), "- **BLOCKERS**")
+        after = blockers.partition("One with neither is a SUGGESTION.")[2]
+        self.assertRegex(after, r"item[^.]*missing map row[^.]*quote")
+
+    def test_every_ok_item_carries_its_evidence_one_about_something_absent_too(self):
+        ok = _line_starting(_section(REVIEWER, "## Report (diff mode)"), "- **OK**")
+        self.assertRegex(ok, r"Each item has one[^.]*map row")
+        self.assertRegex(ok, r"absent[^.]*command")
+
+    def test_an_unplanned_never_flag_item_is_not_sent_back_to_the_plan(self):
+        item = _line_starting(_section(REVIEWER, "## What to check (diff mode)"), "9. **Simplicity**")
+        rule = item.partition(REVIEWER_OTHER_ITEMS_STAND)[2]
+        for loophole in ("under any heading", "its test", "add it to the plan", "its own step"):
+            with self.subTest(loophole=loophole):
+                self.assertIn(loophole, rule)
+        self.assertRegex(rule, r"still stands[^.]*item 5's BLOCKER on a changed older test")
+
 
 IMPLEMENTER_REPORT_LEAD = "**The implementer's report.**"
 IMPLEMENTER_REPORT = (

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Review: a BLOCKER that one of the reviewer's own check items sets, such as a missing map row, quotes that item word for word; each OK item gives its `file:line` or a command and its result, an absence included; and no heading of the report calls boundary validation, data-loss error handling, security or accessibility, or its test, unplanned, asks to add it to the plan or splits it into its own step, while the BLOCKER on a changed older test the plan does not name still stands. Map row WF-41 (step 152).
 - add-feature and fix-bug: a session that stops at a plan-mandated defect opens its reply with `Stopped on a plan-mandated defect: <what>.`, in the same words in both skills, so the reply always names the defect as the plan's own. Map row WF-41 (step 151).
 - add-feature: only a `**Gate:**` that says "at the design stop" or "before (the) implementation" is a design-stop Gate, where the design is saved; at any other uncleared Gate, such as a sign-off, the session stops right after the claim, with no agent run and no design. Map row WF-47 (step 150).
 - add-feature: a session that stops at a step's `**Gate:**` reports the step, that it stopped at its Gate, what the maintainer must do or approve, what was pushed and what happens after the answer, and words a design as a proposal, not work done. Map row WF-22 (step 142).
