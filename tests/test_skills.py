@@ -3845,6 +3845,21 @@ class TestSetupLocalOnly(unittest.TestCase):
             with self.subTest(words=words):
                 self.assertIn(words, text)
 
+    def test_the_turn_ends_at_the_options_and_later_steps_wait_for_the_answer(self):
+        section = _section(LOCAL_ONLY, "## The linking question")
+        self.assertIn("**End the turn at the options.**", section)
+        self.assertLess(section.find("**End the turn at the options.**"), section.find("On a store:"))
+        rule = _line_starting(section, "**End the turn at the options.**")
+        for words in ("what §1 found", "the question above", "its options",
+                      "Once a store is picked", "additionalDirectories question", "the last option as its last line"):
+            with self.subTest(words=words):
+                self.assertIn(words, rule)
+
+    def test_the_additional_directories_question_says_when_a_link_asks_it(self):
+        section = _section(LOCAL_ONLY, "## The additionalDirectories question")
+        asked = _line_starting(section, "Asked as its own yes or no")
+        self.assertIn("when linking, after the pointer is written", asked)
+
 
 GATE_RULE = "**Stop at a `**Gate:**` line.**"
 GATE_CLEARED_BY = (

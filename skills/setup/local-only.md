@@ -31,6 +31,8 @@ One `AskUserQuestion` call with one question:
 - header: "Link store"
 - options: one per matching store (at most three), labelled "<store path>" with the description "Set up from <origin, or: a clone with no origin>; project <name in its .claude/devflow.json>.", and then "Don't link" with the description "Leave this clone as it is. Run /devflow:setup again to set it up in the repository or in a new store."
 
+**End the turn at the options.** The message is a line or two on what §1 found, then the question above and its options, written as text where `AskUserQuestion` is not available, with the last option as its last line. Once a store is picked, tell the maintainer the rest: the additionalDirectories question and §5's checks.
+
 On a store: write the pointer (Setting up local only), ask the additionalDirectories question if that store is not yet in the setting, and run §5's checks. Commit nothing.
 
 ## The mode question
@@ -61,7 +63,7 @@ Write into the store with Write and Edit only. Once this clone is linked, the gu
 
 ## The additionalDirectories question
 
-Asked as its own yes or no, with the drafts, before anything is written, for a store not yet listed:
+Asked as its own yes or no, with the drafts, before anything is written (when linking, after the pointer is written), for a store not yet listed:
 
 "Add the store to your Claude Code user settings? This adds <store> to `permissions.additionalDirectories` in <$CLAUDE_CONFIG_DIR/settings.json, else ~/.claude/settings.json>, so Claude Code treats the store as part of every clone and worktree of this repo instead of asking before it reads or edits there. It is the one change setup makes outside the repository and the store, and it applies to all your sessions. Yes or no?"
 
