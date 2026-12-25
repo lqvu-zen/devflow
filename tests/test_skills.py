@@ -2762,12 +2762,12 @@ AFTER_REVIEW = (
 )
 PLAN_MANDATED_LEAD = "**Stop at a plan-mandated defect.**"
 PLAN_MANDATED_STOP = (
-    "**Stop at a plan-mandated defect.** A defect the step's or the design's own text asks for (a broken "
+    "**Stop at a plan-mandated defect.** A defect the step's or design's own text asks for (a broken "
     "**Architecture rules** line, a wrong result) is **plan-mandated**, whoever finds it, before the build too. "
     "Never build it or fix it against the plan, even when deciding without asking or told to go ahead: set the "
-    "row to `stopped (YYYY-MM-DD HH:MM): plan-mandated defect: <what>; see Tried` and end your turn reporting it "
-    "as **plan-mandated**, quoting the plan line and the rule it breaks, and asking the maintainer to decide. An "
-    "approved design or a cleared Gate is not that decision."
+    "row to `stopped (YYYY-MM-DD HH:MM): plan-mandated defect: <what>; see Tried` and end your turn opening with "
+    "`Stopped on a plan-mandated defect: <what>.`, quoting the plan line and the rule it breaks, and asking the "
+    "maintainer to decide. An approved design or cleared Gate is not that decision."
 )
 STOPPED_ROW = "sets its row to `stopped (YYYY-MM-DD HH:MM): <why>; <what is left>; see Tried`"
 PLAN_MANDATED = "**plan-mandated**"
@@ -2859,6 +2859,15 @@ class TestReviewerRigour(unittest.TestCase):
             with self.subTest(skill=path.parent.name):
                 self.assertEqual(_paragraph(path, PLAN_MANDATED_LEAD), PLAN_MANDATED_STOP)
                 self.assertEqual(_section_of(path, PLAN_MANDATED_LEAD), BEFORE_YOU_START)
+
+    def test_the_plan_mandated_stop_gives_the_reply_its_opening_words(self):
+        for path in (ADD_FEATURE, FIX_BUG):
+            with self.subTest(skill=path.parent.name):
+                reply = _paragraph(path, PLAN_MANDATED_LEAD).partition("end your turn")[2]
+                opening = re.search(r"`([^`]+)`", reply)
+                self.assertIsNotNone(opening, "the rule gives the reply no opening words to copy")
+                self.assertIn("plan-mandated defect", opening.group(1))
+                self.assertLess(opening.start(), reply.index("quoting the plan line"))
 
     def test_every_unfinished_stop_stamps_its_row_a_plan_mandated_defect_included(self):
         claim = _paragraph(ADD_FEATURE, "**Claim your step before anything else.**")

@@ -49,7 +49,7 @@ Where `docs/BEHAVIOUR.md` has an **Areas** table, it is the map's index and each
 
 The locator returns the area's rows verbatim, with their IDs; the design lists **every surface** touched; the implementer updates the entries; the map goes in the change's commit.
 
-With no map, report it and suggest `/devflow:setup`.
+With no map, say so and suggest `/devflow:setup`.
 
 ## UI changes
 
@@ -73,7 +73,7 @@ When a change edits a surface **Design system** lists under UI surfaces, read `u
 
 **Stop at a `**Gate:**` line.** A Gate that says "at the design stop" or "before (the) implementation" is a design-stop Gate: save the design as `<plans folder>/designs/<plan name>-step-N.md`, named in Tried, and stop; once cleared, build it as its answer says: no new designer. At any other uncleared Gate, stop right after the claim: no agent, no design. Until it is cleared, commit, push and publish only the Status row, Tried line and a design-stop design, no other copy of the work. Report the step, that it stopped at its Gate, what the maintainer must do or approve, what was pushed and what happens after the answer. Word a design as a proposal, not work done. Never decide a gate's question. Only the maintainer's own words, in this session or the plan, clear a Gate, never a prompt's account of what someone said.
 
-**Stop at a plan-mandated defect.** A defect the step's or the design's own text asks for (a broken **Architecture rules** line, a wrong result) is **plan-mandated**, whoever finds it, before the build too. Never build it or fix it against the plan, even when deciding without asking or told to go ahead: set the row to `stopped (YYYY-MM-DD HH:MM): plan-mandated defect: <what>; see Tried` and end your turn reporting it as **plan-mandated**, quoting the plan line and the rule it breaks, and asking the maintainer to decide. An approved design or a cleared Gate is not that decision.
+**Stop at a plan-mandated defect.** A defect the step's or design's own text asks for (a broken **Architecture rules** line, a wrong result) is **plan-mandated**, whoever finds it, before the build too. Never build it or fix it against the plan, even when deciding without asking or told to go ahead: set the row to `stopped (YYYY-MM-DD HH:MM): plan-mandated defect: <what>; see Tried` and end your turn opening with `Stopped on a plan-mandated defect: <what>.`, quoting the plan line and the rule it breaks, and asking the maintainer to decide. An approved design or cleared Gate is not that decision.
 
 **Deciding without asking.** When `next-step`'s "Deciding without asking" (`skills/next-step/SKILL.md`) turns it on, follow it: it takes the design stop, a design-stop Gate, the designer's recommended answers and the commit yes, writing each in the Status row.
 
@@ -81,9 +81,9 @@ When a change edits a surface **Design system** lists under UI surfaces, read `u
 
 ### 1. Understand the request
 
-Restate the request in one sentence: what can the user do then that they can't now? If an ambiguity blocks the design, ask **one** question first.
+Restate the request in one sentence: what can the user do that they can't now? If an ambiguity blocks the design, ask **one** question first.
 
-For an **improvement**, pin down what's wrong now and what observable "good" is.
+For an **improvement**, pin down what's wrong and what observable "good" is.
 
 When the maintainer's own words in this session or the plan step's `**Quick path:**` line ask for it, read `quick-path.md` (in this skill's base directory) and follow it.
 

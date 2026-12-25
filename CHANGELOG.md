@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- add-feature and fix-bug: a session that stops at a plan-mandated defect opens its reply with `Stopped on a plan-mandated defect: <what>.`, in the same words in both skills, so the reply always names the defect as the plan's own. Map row WF-41 (step 151).
 - add-feature: only a `**Gate:**` that says "at the design stop" or "before (the) implementation" is a design-stop Gate, where the design is saved; at any other uncleared Gate, such as a sign-off, the session stops right after the claim, with no agent run and no design. Map row WF-47 (step 150).
 - add-feature: a session that stops at a step's `**Gate:**` reports the step, that it stopped at its Gate, what the maintainer must do or approve, what was pushed and what happens after the answer, and words a design as a proposal, not work done. Map row WF-22 (step 142).
 - manage-project: `tools/session_extract.py` finds the sessions folder for a relative project path such as `.`, not only an absolute one, so the process-escape review no longer stops with "no sessions folder". Map row PE-01 (step 140).
