@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import argparse
+import ctypes
 import os
 import re
 import subprocess
 import sys
+from ctypes import wintypes
 from pathlib import Path
 from typing import NamedTuple
 
@@ -19,6 +21,9 @@ from mutate import KILL_SECONDS, failing_lines, kill_tree
 HEADING = "## Verify"
 DEFAULT_TIMEOUT = 600
 TAIL_LINES = 20
+SHELL_SETTING = "CLAUDE_CODE_GIT_BASH_PATH"
+CREATE_SUSPENDED = 0x00000004
+JOB_PROCESS_RIGHTS = 0x0001 | 0x0100 | 0x0800
 
 HELP = """\
 Runs the project's Verify commands and writes the review diff, so one command
@@ -29,12 +34,17 @@ takes the commands from the first fenced code block under the "## Verify"
 heading, one per line; blank lines and lines starting with # are skipped. A
 later block is never run: put a command that runs only for some changes there.
 
-Each command runs in order from the repo root through the shell, and all of
-them run even after one fails. For each it prints green or red, its passed,
-failed and skipped counts ("not reported" where the tool prints none), its
-exit code and, when red, its failing lines. A run where no test ran is red.
-Then it runs tools/review_diff.py and prints the diff file's path, then the
-changed files from git status.
+Each command runs in order from the repo root, and all of them run even after
+one fails. The shell is /bin/sh on Linux and macOS. On Windows it is Git Bash:
+the file CLAUDE_CODE_GIT_BASH_PATH names, else bin\\bash.exe of the Git
+installation that git --exec-path is in, never a bash found on PATH and never
+cmd.exe; with neither, it is an error and no command runs.
+
+For each command it prints green or red, its passed, failed and skipped counts
+("not reported" where the tool prints none), its exit code and, when red, its
+failing lines. A run where no test ran is red. Then it runs
+tools/review_diff.py and prints the diff file's path, then the changed files
+from git status.
 
 With --step PLAN N it reads that step's Files line; it then prints
 tools/scope_check.py's lines (each `scope:` line is a failed check unless the
@@ -180,17 +190,87 @@ def counts(output):
     return unittest_counts(output) or pytest_counts(output)
 
 
-def run_command(command, cwd, timeout):
-    options = {} if os.name == "nt" else {"start_new_session": True}
+def find_shell(top):
+    if os.name != "nt":
+        return None
+    named = os.environ.get(SHELL_SETTING)
+    if named and os.path.isfile(named):
+        return named
+    for parent in Path(git(top, "--exec-path").strip()).parents:
+        bash = parent / "bin" / "bash.exe"
+        if bash.is_file():
+            return str(bash)
+    raise VerifyError(f"no POSIX shell found for the {HEADING} commands, so nothing ran: "
+                      f"install Git for Windows or set {SHELL_SETTING} to its bash.exe")
+
+
+def shell_line(shell, command):
+    escaped = command.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{shell}" -c "{escaped}"'
+
+
+class WindowsJob:
+    def __init__(self, pid):
+        self.kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        ntdll = ctypes.WinDLL("ntdll")
+        self.kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        self.kernel.OpenProcess.restype = wintypes.HANDLE
+        self.kernel.CreateJobObjectW.argtypes = [wintypes.LPVOID, wintypes.LPCWSTR]
+        self.kernel.CreateJobObjectW.restype = wintypes.HANDLE
+        self.kernel.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+        self.kernel.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
+        self.kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+        ntdll.NtResumeProcess.argtypes = [wintypes.HANDLE]
+        self.process = self.kernel.OpenProcess(JOB_PROCESS_RIGHTS, False, pid)
+        if not self.process:
+            raise ctypes.WinError(ctypes.get_last_error())
+        self.job = self.kernel.CreateJobObjectW(None, None)
+        self.assigned = bool(self.job
+                             and self.kernel.AssignProcessToJobObject(self.job, self.process))
+        ntdll.NtResumeProcess(self.process)
+
+    def terminate(self):
+        if self.assigned:
+            self.kernel.TerminateJobObject(self.job, 1)
+
+    def close(self):
+        for handle in (self.job, self.process):
+            if handle:
+                self.kernel.CloseHandle(handle)
+
+
+def run_command(command, cwd, timeout, shell=None):
+    if shell is None:
+        line, options = command, {"shell": True, "start_new_session": True}
+    else:
+        line, options = shell_line(shell, command), {"creationflags": CREATE_SUSPENDED}
     try:
-        process = subprocess.Popen(command, shell=True, cwd=cwd, stdin=subprocess.DEVNULL,
+        process = subprocess.Popen(line, cwd=cwd, stdin=subprocess.DEVNULL,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                                    encoding="utf-8", errors="replace", **options)
     except OSError as error:
         raise VerifyError(f"the command {command} cannot start: {error}")
+    job = None
+    if shell is not None:
+        try:
+            job = WindowsJob(process.pid)
+        except OSError as error:
+            process.kill()
+            process.communicate()
+            raise VerifyError(f"the command {command} cannot start: {error}")
+    try:
+        return finish(process, timeout, job)
+    finally:
+        if job:
+            job.close()
+
+
+def finish(process, timeout, job):
     try:
         output, errors = process.communicate(timeout=timeout)
     except subprocess.TimeoutExpired as expired:
+        if job:
+            job.terminate()
         kill_tree(process)
         partial = (expired.stdout or "", expired.stderr or "")
         try:
@@ -256,9 +336,10 @@ def run(top, timeout, step=None):
     except scope_check.ScopeError as error:
         raise VerifyError(error)
     commands = read_commands(top)
+    shell = find_shell(top)
     green = red = 0
     for command in commands:
-        code, output = run_command(command, top, timeout)
+        code, output = run_command(command, top, timeout, shell)
         found = counts(output)
         state = verdict(code, found, timeout)
         print(f"{state}: {command}", flush=True)

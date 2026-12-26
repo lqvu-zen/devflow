@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import os
 import shlex
+import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -19,8 +21,6 @@ FENCE = "```"
 
 
 def command_line(*parts: str) -> str:
-    if os.name == "nt":
-        return subprocess.list2cmdline(list(parts))
     return shlex.join(parts)
 
 
@@ -73,8 +73,9 @@ class VerifyCase(unittest.TestCase):
         self.repo.git("add", "-A")
         self.repo.git("commit", "-q", "-m", "Base")
 
-    def run_tool(self, *args: str, timeout: float = 120) -> subprocess.CompletedProcess:
-        env = dict(self.repo.env, GIT_CEILING_DIRECTORIES=str(self.tmp))
+    def run_tool(self, *args: str, timeout: float = 120,
+                 env: dict[str, str] | None = None) -> subprocess.CompletedProcess:
+        env = dict(env or self.repo.env, GIT_CEILING_DIRECTORIES=str(self.tmp))
         return subprocess.run([sys.executable, str(TOOL), *args], cwd=self.folder,
                               capture_output=True, text=True, encoding="utf-8", env=env,
                               timeout=timeout)
@@ -140,6 +141,88 @@ class TestVerify(VerifyCase):
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
         self.assertIn(f"red (timed out after 2 s): {command}", done.stdout)
         self.assertIn("; no exit", done.stdout)
+
+    def test_a_posix_prefix_and_a_for_loop_come_out_green_with_their_counts(self):
+        script = self.write("probe.py", "import os, sys\n"
+                            "ran = os.environ.get('DEVFLOW_PROBE') or sys.argv[1]\n"
+                            "print(f'Ran {int(ran)} tests in 0.010s\\n\\nOK')\n", self.scripts)
+        probe = command_line(sys.executable, str(script))
+        prefix = f"DEVFLOW_PROBE=4 {probe}"
+        loop = f"for n in 2 3; do {probe} $n; done"
+        self.project(self.block(prefix, loop))
+        done = self.run_tool(env=self.env_without_a_shell_on_path())
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn(f"green: {prefix}\n  4 passed, 0 failed, 0 skipped; exit 0\n", done.stdout)
+        self.assertIn(f"green: {loop}\n  5 passed, 0 failed, 0 skipped; exit 0\n", done.stdout)
+
+    def test_backslashes_and_quotes_reach_the_command_as_written(self):
+        script = self.write("args.py", "import sys\nprint(ascii(sys.argv[1:]))\n"
+                            "sys.exit(sys.argv[1:] != [chr(92) * 2, 'a\"b', '$HOME'])\n",
+                            self.scripts)
+        command = command_line(sys.executable, str(script)) + " '\\\\' 'a\"b' '$HOME'"
+        self.project(self.block(command))
+        done = self.run_tool()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn(f"green: {command}", done.stdout)
+
+    def test_the_timeout_kills_a_process_two_shells_down(self):
+        listener = socket.create_server(("127.0.0.1", 0))
+        self.addCleanup(listener.close)
+        listener.settimeout(30)
+        script = self.write("hang.py", "import socket, sys, time\n"
+                            "link = socket.create_connection(('127.0.0.1', int(sys.argv[1])))\n"
+                            "time.sleep(60)\n", self.scripts)
+        inner = command_line(sys.executable, str(script), str(listener.getsockname()[1]))
+        command = f"{command_line('sh', '-c', inner + '; echo inner')}; echo outer"
+        self.project(self.block(command))
+        done = self.run_tool("--timeout", "10", timeout=100)
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn(f"red (timed out after 10 s): {command}", done.stdout)
+        link, _ = listener.accept()
+        self.addCleanup(link.close)
+        link.settimeout(5)
+        try:
+            left = link.recv(1)
+        except ConnectionResetError:
+            left = b""
+        except TimeoutError:
+            self.fail("the command's process outlived the timeout")
+        self.assertEqual(left, b"")
+
+    def env_without_a_shell_on_path(self) -> dict[str, str]:
+        env = dict(self.repo.env)
+        if os.name != "nt":
+            return env
+        env.pop("CLAUDE_CODE_GIT_BASH_PATH", None)
+        decoy = self.tmp / "decoy"
+        decoy.mkdir()
+        shutil.copy2(Path(os.environ["SystemRoot"]) / "System32" / "where.exe", decoy / "bash.exe")
+        kept = [folder for folder in os.environ["PATH"].split(os.pathsep) if folder
+                and not (Path(folder) / "bash.exe").exists() and not (Path(folder) / "sh.exe").exists()]
+        env["PATH"] = os.pathsep.join([str(decoy), *kept])
+        return env
+
+    @unittest.skipUnless(os.name == "nt", "a POSIX system always has /bin/sh")
+    def test_with_no_posix_shell_it_says_so_and_runs_nothing(self):
+        marker = self.folder / "marker.txt"
+        self.project(self.block(self.fake(touch=str(marker))))
+        empty = self.tmp / "empty"
+        empty.mkdir()
+        env = dict(self.env_without_a_shell_on_path(), GIT_EXEC_PATH=str(empty))
+        done = self.run_tool(env=env)
+        self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
+        self.assertEqual(len(done.stdout.splitlines()), 1, done.stdout)
+        self.assertTrue(done.stdout.startswith("error: "), done.stdout)
+        self.assertIn("CLAUDE_CODE_GIT_BASH_PATH", done.stdout)
+        self.assertFalse(marker.exists())
+
+    @unittest.skipUnless(os.name == "nt", "the setting is read only on Windows")
+    def test_the_shell_claude_code_is_told_to_use_comes_first(self):
+        self.project(self.block("x = 6 * 7; print(x)"))
+        env = dict(self.repo.env, CLAUDE_CODE_GIT_BASH_PATH=sys.executable)
+        done = self.run_tool(env=env)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("green: x = 6 * 7; print(x)", done.stdout)
 
     def test_it_writes_the_review_diff_and_lists_the_changed_files(self):
         command = self.fake(out="ok\n")
