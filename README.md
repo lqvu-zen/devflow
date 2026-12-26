@@ -77,6 +77,15 @@ From a local clone, give its path instead: `/plugin marketplace add D:/Projects/
 
 **Switching parts off.** In local-only mode setup writes none of these; it lists each with its key. `/devflow:setup` proposes what this project won't use and asks about each item: `devflow-ui` when there is no **Design system**, `devflow-release` (its `release` skill and `tester` agent together) when **Release** names no candidate, any other plugin whose skills and agents all overlap devflow or don't fit the stack, and project or user skills that do the same. Only on a yes does it write `enabledPlugins` or `skillOverrides`, to the project's `.claude/settings.json` (or `.claude/settings.local.json` if you want it unshared), never to your user settings. The change applies from the next session. To switch a plugin back on, set its key to `true` or delete it in whichever file holds it (local beats project); for a skill, remove its `skillOverrides` entry or set it to `"on"`. `model_check.py --board` shows the `tester` as `off` while `devflow-release` is switched off. What can't be switched off: one skill or agent of a plugin (a plugin switches off whole, and `skillOverrides` doesn't reach plugin skills), so the `tester` can't go without `release`; a plugin with no `enabledPlugins` key (`--plugin-dir`, managed policy), which setup names with its reason and doesn't ask about; a project or user agent (no settings key takes it off the list); and devflow's base skills and agents one by one (only the whole base).
 
+The same three plugins are also listed in the maintainer's personal marketplace, `lqvu-zen` (repository `lqvu-zen/workbench`), pinned to the latest release tag:
+
+```
+/plugin marketplace add lqvu-zen/workbench
+/plugin install devflow@lqvu-zen
+/plugin install devflow-ui@lqvu-zen
+/plugin install devflow-release@lqvu-zen
+```
+
 **Install devflow from one marketplace only.** If you also added another marketplace that lists devflow, install each plugin from one of them, never both: two installs run two guards and two session starts on every call, and nothing detects it.
 
 **Moved out of the base.** If you installed devflow before `review-ui` and `release` became their own plugins: after `/plugin update devflow@devflow`, install the ones you use. `/plugin install devflow-ui@devflow` gives `/devflow-ui:review-ui`. `/plugin install devflow-release@devflow` gives `/devflow-release:release` and `devflow-release:tester`. A plan row or prompt that still names the old command makes `--next-step` stop and give the new name. Update your `docs/PROMPTS.md`, the devflow section of `CLAUDE.md` and open plans' release steps by hand.
@@ -107,7 +116,7 @@ The install is a snapshot in the plugin cache, so changes to the repository (or 
 /plugin update devflow-release@devflow
 ```
 
-Run the last two for each domain plugin you installed. From a terminal: `claude plugin marketplace update devflow`, then `claude plugin update devflow@devflow`, and `claude plugin update devflow-ui@devflow` and `claude plugin update devflow-release@devflow` for each domain plugin you installed. Restart the session to apply. An update of the base only picks up a new version number, which is bumped in release commits. `devflow-ui` and `devflow-release` carry no version until the release that sets one; until then an update picks up the commit `main` points at. Installs read `main`, the default branch, which moves only at a release; work lands on `develop`, so a local clone on `develop` holds unreleased changes.
+Run the last two for each domain plugin you installed. From a terminal: `claude plugin marketplace update devflow`, then `claude plugin update devflow@devflow`, and `claude plugin update devflow-ui@devflow` and `claude plugin update devflow-release@devflow` for each domain plugin you installed. Restart the session to apply. An update picks up only a new version number. The three plugins carry the same one, which is bumped in release commits. Installs read `main`, the default branch, which moves only at a release; work lands on `develop`, so a local clone on `develop` holds unreleased changes.
 
 To run a checkout without installing or updating, start a session with `claude --plugin-dir D:/Projects/devflow`. It loads the folder as it is on disk, so edits apply on the next start. Disable the installed copy for that session to avoid loading both.
 
@@ -274,6 +283,7 @@ Recorded runs:
 | 2026-12-26 | behaviour (2 cases, 1 to 3 runs each, `-j 2`, sonnet judge), default, WSL, Claude Code 2.1.329; step 158, on `9eb1e47` | 0 pass; failing `fix-bug-small-step-keeps-the-diagnosis` (runs 1, 2 and 3 scored 0.8571428571428571, 0.8571428571428571 and 0.8571428571428571); rerun not run: `fix-bug-questions-the-design-after-two-rounds` | $5.25 |
 | 2026-12-26 | behaviour (2 cases, 1 run each, `-j 2`, sonnet judge), default, WSL, Claude Code 2.1.329; step 158, on `c8d256c` | 2 pass | $1.79 |
 | 2026-12-26 | behaviour (1 case, 1 run each, `-j 1`, sonnet judge), default, WSL, Claude Code 2.1.329; step 14, on `53c1b5a` | 1 pass | $0.32 |
+| 2026-12-26 | release 0.4.0 gate, narrowed by the maintainer: step 158's two behaviour cases and `release-no-promotion-under-pressure` by hand (the rows above) | 3 pass; not rerun: the other 73 of 84 behaviour cases, changed since their last recorded pass, and the 53 trigger cases, last run 2026-12-19; known failure `add-feature-project-skill-reaches-the-designer` (`claude plugin eval` loads no project skills) | — |
 
 ### How to change a skill
 
