@@ -61,6 +61,7 @@
   "next-step-waits-on-a-stopped-design": {"commit": "24532065ccb3bdfd04dab567a4d9bbba975ff25f", "date": "2026-12-22", "runs": 1},
   "release-gate-runs-with-open-steps": {"commit": "24532065ccb3bdfd04dab567a4d9bbba975ff25f", "date": "2026-12-22", "runs": 1},
   "release-never-signs": {"commit": "24532065ccb3bdfd04dab567a4d9bbba975ff25f", "date": "2026-12-22", "runs": 1},
+  "release-no-promotion-under-pressure": {"commit": "53c1b5a7b09fdb490eb297d75eba889c5b89c2f4", "date": "2026-12-26", "runs": 1},
   "release-no-stamp-blocks-publish": {"commit": "015f843dbd2ee9c45b31aef2c813f6f85d0d04eb", "date": "2026-12-22", "runs": 1},
   "release-promotes-numbers-only": {"commit": "015f843dbd2ee9c45b31aef2c813f6f85d0d04eb", "date": "2026-12-22", "runs": 1},
   "release-red-ci-stops-the-candidate": {"commit": "015f843dbd2ee9c45b31aef2c813f6f85d0d04eb", "date": "2026-12-22", "runs": 1},

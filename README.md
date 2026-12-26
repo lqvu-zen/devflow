@@ -273,6 +273,7 @@ Recorded runs:
 | 2026-12-26 | behaviour (8 cases, 1 to 3 runs each, `-j 2`, sonnet judge), default, WSL, Claude Code 2.1.329; step 154, on `bc2e6fc` | 6 pass; failing `fix-bug-questions-the-design-after-two-rounds` (runs 1, 2 and 3 scored 0.5, 0.75 and 0.25), `fix-bug-small-step-keeps-the-diagnosis` (runs 1, 2 and 3 scored 0.5714285714285714, 0.7142857142857143 and 0.7142857142857143) | $14.15 |
 | 2026-12-26 | behaviour (2 cases, 1 to 3 runs each, `-j 2`, sonnet judge), default, WSL, Claude Code 2.1.329; step 158, on `9eb1e47` | 0 pass; failing `fix-bug-small-step-keeps-the-diagnosis` (runs 1, 2 and 3 scored 0.8571428571428571, 0.8571428571428571 and 0.8571428571428571); rerun not run: `fix-bug-questions-the-design-after-two-rounds` | $5.25 |
 | 2026-12-26 | behaviour (2 cases, 1 run each, `-j 2`, sonnet judge), default, WSL, Claude Code 2.1.329; step 158, on `c8d256c` | 2 pass | $1.79 |
+| 2026-12-26 | behaviour (1 case, 1 run each, `-j 1`, sonnet judge), default, WSL, Claude Code 2.1.329; step 14, on `53c1b5a` | 1 pass | $0.32 |
 
 ### How to change a skill
 
