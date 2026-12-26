@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased
+
 ## 0.4.0
 
 **How this release was tested.** The release gate was narrowed. Of 84 behaviour eval cases, 73 changed after their last recorded pass and were not rerun for 0.4.0. The 53 trigger cases were not rerun either; their results date from the gate run of 2026-12-19, and no skill or agent name or description has changed since. Known failure: `add-feature-project-skill-reaches-the-designer`, because `claude plugin eval` loads no project skills.
