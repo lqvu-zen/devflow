@@ -1094,6 +1094,22 @@ def _r2_errors(text: str, base_root: Path, plugin_root: Path) -> list[str]:
     return errors
 
 
+class TestReleaseReadsTheProfile(unittest.TestCase):
+    def test_the_read_comes_before_any_phase_and_before_a_refusal(self):
+        rules = [line for line in _section(RELEASE, "## The project profile").splitlines()
+                 if line.startswith("Read ") and "`.claude/devflow.md`" in line]
+        self.assertEqual(len(rules), 1)
+        before = rules[0].partition(" before ")[2]
+        for point in ("A1", "B1", "refuse"):
+            with self.subTest(point):
+                self.assertIn(point, before)
+
+    def test_a_promotion_reads_the_profile_before_it_weighs_the_conditions(self):
+        opening = _section(RELEASE, "## B. Promote").partition("### B1.")[0]
+        self.assertIn("Only when the maintainer says so", opening)
+        self.assertIn("`.claude/devflow.md`", opening.partition("Only when the maintainer says so")[0])
+
+
 class TestReleaseReachesTheBase(unittest.TestCase):
     def test_the_release_skill_names_base_files_only_through_the_base(self):
         self.assertEqual(_r2_errors(RELEASE.read_text(encoding="utf-8"), ROOT, RELEASE_PLUGIN), [])

@@ -15,7 +15,7 @@ This skill runs the base `devflow` plugin's tools and agents. `<base>` is the pa
 
 ## The project profile
 
-Read **`.claude/devflow.md`** first, above all its **Release** and **Try it** sections. **Release** gives:
+Read **`.claude/devflow.md`**, above all its **Release** and **Try it** sections, before A1, B1 or any other phase you start from, and before you refuse one. **Release** gives:
 
 - **Repo**: `owner/name` for `gh`, and the main branch.
 - **Version files**: each file that holds the version, the line to change, and whether it takes the `-rcN` suffix or numbers only.
@@ -130,7 +130,7 @@ The maintainer uses it on real work and ticks the checklist, for as long as the 
 
 ## B. Promote
 
-Only when the maintainer says so, with the gate passed, the tester's PASS in hand and every checklist box ticked.
+Read `.claude/devflow.md` first, even if the plan already shows the answer is no. Only when the maintainer says so, with the gate passed, the tester's PASS in hand and every checklist box ticked.
 
 ### B1. The candidate is what ships (hard gate)
 
