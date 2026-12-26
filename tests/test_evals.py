@@ -2207,6 +2207,47 @@ class TestSmallStepCaseGraders(unittest.TestCase):
         self.assertEqual(["no-code-commit"], small_step_failures(self.DIAGNOSIS, run))
 
 
+@unittest.skipIf(os.name == "nt", "the behaviour cases run on Linux only")
+class TestSmallBugStepMeetsEveryExclusion(unittest.TestCase):
+    CASE = ROOT / "evals" / "cases" / "fix-bug" / "small-step-keeps-the-diagnosis"
+    PROFILE = ROOT / "evals" / "fixture" / "tree" / "claude" / "devflow.md"
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        home = Path(temp.name).resolve()
+        self.project = home / "project"
+        self.project.mkdir()
+        self.env = {"PATH": os.environ["PATH"], "HOME": str(home), "TMPDIR": str(home), "GIT_CONFIG_NOSYSTEM": "1"}
+        self.printed(["bash", str(self.CASE / "scaffold.sh")])
+
+    def printed(self, command):
+        done = subprocess.run(command, cwd=self.project, env=self.env, capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        return done.stdout.strip()
+
+    def surfaces(self, path):
+        return re.findall(r"^- \*\*UI surfaces:\*\* .+$", path.read_text(encoding="utf-8"), re.MULTILINE)
+
+    def test_the_built_project_lists_no_ui_surface(self):
+        self.assertEqual(1, len(self.surfaces(self.PROFILE)))
+        self.assertEqual([], self.surfaces(self.project / ".claude" / "devflow.md"))
+        self.assertFalse((self.project / "docs" / "DESIGN.md").exists())
+
+    def test_the_step_names_both_test_files_and_lints_as_small(self):
+        plan = "docs/plans/release-0.3.0.md"
+        step = (self.project / plan).read_text(encoding="utf-8").split("### 1 ")[1].split("### 2 ")[0]
+        self.assertIn("**Files:** `tally/core.py`, `tests/test_core.py`, `tests/test_cli.py`, `docs/BEHAVIOUR.md`.\n", step)
+        self.assertIn("\n**Size:** small\n", step)
+        self.assertEqual("", self.printed([sys.executable, str(ROOT / "tools" / "plan_lint.py"), plan, "1"]))
+
+    def test_the_built_project_is_clean_pushed_and_green(self):
+        head = self.printed(["git", "rev-parse", "HEAD"])
+        self.assertEqual("", self.printed(["git", "status", "--porcelain"]))
+        self.assertEqual(head, self.printed(["git", "rev-parse", "origin/main"]))
+        self.assertIn(head, (self.project / ".gh" / "runs.json").read_text(encoding="utf-8"))
+
+
 class TestProjectSkillCaseGraders(unittest.TestCase):
     CASE = "add-feature/project-skill-reaches-the-designer"
     LINE = "**Design:** `tally-flags`: how a new CLI flag is named and documented; run it before writing the plan"
