@@ -1106,8 +1106,8 @@ class TestReleaseReadsTheProfile(unittest.TestCase):
 
     def test_a_promotion_reads_the_profile_before_it_weighs_the_conditions(self):
         opening = _section(RELEASE, "## B. Promote").partition("### B1.")[0]
-        self.assertIn("Only when the maintainer says so", opening)
-        self.assertIn("`.claude/devflow.md`", opening.partition("Only when the maintainer says so")[0])
+        self.assertIn("Promote only when the maintainer says so", opening)
+        self.assertIn("`.claude/devflow.md`", opening.partition("Promote only when the maintainer says so")[0])
 
 
 class TestReleaseReachesTheBase(unittest.TestCase):

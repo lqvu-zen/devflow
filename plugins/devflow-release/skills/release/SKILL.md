@@ -130,7 +130,7 @@ The maintainer uses it on real work and ticks the checklist, for as long as the 
 
 ## B. Promote
 
-Read `.claude/devflow.md` first, even if the plan already shows the answer is no. Only when the maintainer says so, with the gate passed, the tester's PASS in hand and every checklist box ticked.
+Read `.claude/devflow.md` first, even if the plan already shows the answer is no. Promote only when the maintainer says so, with the gate passed, the tester's PASS in hand and every checklist box ticked.
 
 ### B1. The candidate is what ships (hard gate)
 
