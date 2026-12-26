@@ -1189,8 +1189,7 @@ def models_line(layout: Layout, plan_md: str | None, step: int | str | None = No
             step_lines = model_check.step_model_lines(plan_md).get(step, []) if plan_md and step is not None else []
         pins = model_check.load_pins(model_check.PINS_DIR)
         session = model_check.family(session_id) if session_id else None
-        raw, _where, _notes = model_check.read_user_defaults(os.environ, model_check.default_user_settings())
-        user = model_check.parse_user_defaults(raw)
+        user, _label = model_check.load_user_defaults()
         return model_check.board_summary(config, pins, step, step_lines, str(VIEW_PATH), session,
                                          user=user, quiet=quiet)
     except Exception as error:

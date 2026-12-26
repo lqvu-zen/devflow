@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Plugin settings: `/config` has a field for each of five models (design, writing code, review, planning, release testing), each saying its default and lowest; a field wins over `default_models`, now titled "Other default models (advanced)". `model_check.py --board` adds `job` and `can go lower` columns and lists floors and ignored settings above the table. Map rows WF-15, WF-18, WF-19, WF-38, SS-04 (step 16).
+
 ## 0.4.0
 
 **How this release was tested.** The release gate was narrowed. Of 84 behaviour eval cases, 73 changed after their last recorded pass and were not rerun for 0.4.0. The 53 trigger cases were not rerun either; their results date from the gate run of 2026-12-19, and no skill or agent name or description has changed since. Known failure: `add-feature-project-skill-reaches-the-designer`, because `claude plugin eval` loads no project skills.

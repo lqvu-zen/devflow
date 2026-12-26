@@ -31,10 +31,35 @@
       "title": "Your time zone",
       "description": "For example UTC+7 or Asia/Ho_Chi_Minh, for /devflow:setup to suggest."
     },
+    "design_model": {
+      "type": "string",
+      "title": "Model for design",
+      "description": "Default: opus, medium. Lowest: haiku, low. Type a model (haiku, sonnet, opus), or a model and an effort (low, medium, high, xhigh, max), for example opus, high. Leave empty for the default. A project's own board wins. Finding a bug's cause has its own setting, designer.diagnosis."
+    },
+    "code_model": {
+      "type": "string",
+      "title": "Model for writing code",
+      "description": "Default: sonnet, medium. Lowest: haiku, low. Type a model (haiku, sonnet, opus), or a model and an effort (low, medium, high, xhigh, max), for example opus, high. Leave empty for the default. A project's own board wins. Risky steps use implementer.escalate."
+    },
+    "review_model": {
+      "type": "string",
+      "title": "Model for review",
+      "description": "Default: opus, medium. Lowest: opus, medium. Type a model (haiku, sonnet, opus), or a model and an effort (low, medium, high, xhigh, max), for example opus, high. Leave empty for the default. A project's own board wins."
+    },
+    "plan_model": {
+      "type": "string",
+      "title": "Model for planning",
+      "description": "Default: opus, medium. Lowest: opus, medium. Type a model (haiku, sonnet, opus), or a model and an effort (low, medium, high, xhigh, max), for example opus, high. Leave empty for the default. A project's own board wins."
+    },
+    "test_model": {
+      "type": "string",
+      "title": "Model for release testing",
+      "description": "Default: sonnet, medium. Lowest: haiku, low. Type a model (haiku, sonnet, opus), or a model and an effort (low, medium, high, xhigh, max), for example opus, high. Leave empty for the default. A project's own board wins. Needs the devflow-release plugin."
+    },
     "default_models": {
       "type": "string",
-      "title": "Your default models",
-      "description": "Your own model per role, for projects whose board leaves the role on default. Write role: Model, effort; role: Model, for example implementer: sonnet, low; tester: haiku. Valid roles are the board's keys. The floors still hold."
+      "title": "Other default models (advanced)",
+      "description": "Your own model per role, for projects whose board leaves the role on default. Write role: Model, effort; role: Model, for example implementer: sonnet, low; tester: haiku. The roles are orchestrator, locator, designer, designer.diagnosis, implementer, implementer.escalate, reviewer, planner, tester, manage-project.readers and brainstorm.voices. A field above wins for its role. The floors still hold."
     }
   }
 }

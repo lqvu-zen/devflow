@@ -2,11 +2,16 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+
+import model_check
+
 BASE_RUNTIME = (
     "skills",
     "agents",
@@ -153,7 +158,12 @@ OPTION_ALLOWED = (
 )
 OPTION_TYPES = ("string", "number", "boolean", "directory", "file")
 OPTION_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-BASE_OPTIONS = ("session_start_output", "maintainer_name", "maintainer_timezone", "default_models")
+BASE_OPTIONS = ("session_start_output", "maintainer_name", "maintainer_timezone", "design_model", "code_model",
+                "review_model", "plan_model", "test_model", "default_models")
+MODEL_FIELDS = {"design_model": "designer", "code_model": "implementer", "review_model": "reviewer",
+                "plan_model": "planner", "test_model": "tester"}
+NEVER_BELOW_PIN = ("review_model", "plan_model")
+FIELD_LIMITS = re.compile(r"^Default: ([a-z]+, [a-z]+)\. Lowest: ([a-z]+, [a-z]+)\. ")
 
 
 def _option_errors(options: object) -> list[str]:
@@ -411,6 +421,20 @@ class TestUserConfig(unittest.TestCase):
         self.assertEqual([name for name, option in options.items() if "options" in option], [])
         self.assertEqual({name: option["default"] for name, option in options.items() if "default" in option},
                          {"session_start_output": "full"})
+
+    def test_each_model_field_states_the_pin_and_the_lowest(self):
+        pins = model_check.load_all_pins(model_check.PINS_DIR, sorted(ROOT.glob("plugins/*/agents")))
+        options = self._options()
+        for name, role in MODEL_FIELDS.items():
+            with self.subTest(name):
+                pin = f"{pins[role].model}, {pins[role].effort}"
+                said = FIELD_LIMITS.match(options[name]["description"])
+                self.assertIsNotNone(said)
+                self.assertEqual(said.groups(), (pin, pin if name in NEVER_BELOW_PIN else "haiku, low"))
+
+    def test_default_models_names_every_board_key(self):
+        said = set(re.findall(r"[a-z][a-z.\-]*[a-z]", self._options()["default_models"]["description"]))
+        self.assertEqual([key for key in model_check.BOARD_KEYS if key not in said], [])
 
     def test_the_domain_plugins_declare_none(self):
         manifests = sorted(ROOT.glob("plugins/*/.claude-plugin/plugin.json"))

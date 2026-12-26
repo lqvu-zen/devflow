@@ -474,13 +474,20 @@ STEP_PLAN = """# Release 1.0\r
 STEP_STATUS = "| **1.0** (in progress) | parser | `docs/plans/release-1.0.md` |\r\n"
 
 
-def board_table(output: str) -> dict[str, list[str]]:
-    found = {}
+def board_cells(output: str) -> dict[str, dict[str, str]]:
+    found, header = {}, None
     for line in output.splitlines():
         cells = [cell.strip() for cell in line.split("|")]
-        if len(cells) == 5 and cells[0] != "key":
-            found[cells[0]] = cells
+        if cells[0] == "key":
+            header = cells
+        elif header and len(cells) == len(header):
+            found[cells[0]] = dict(zip(header, cells))
     return found
+
+
+def board_table(output: str) -> dict[str, list[str]]:
+    return {key: [cells[name] for name in ("key", "model", "effort", "from", "pass")]
+            for key, cells in board_cells(output).items()}
 
 
 class BoardFixture(unittest.TestCase):
@@ -740,7 +747,7 @@ class TestCheckAgainstBoard(BoardFixture):
     def test_run_appends_the_check(self):
         code, output = self.board("--run", str(self.session), "--escalated")
         self.assertEqual(code, 0, output)
-        self.assertIn("key | model | effort | from | pass", output)
+        self.assertIn("key | job | model | effort | can go lower | from | pass", output)
         self.assertIn(f"session board ({self.session})", output)
         self.assertEqual(rows(output)["designer"][5], "ok")
         code, output = self.board("--run", str(self.session))
@@ -926,6 +933,148 @@ class TestUserDefaults(BoardFixture):
                 line = model_check.board_summary(config, pins, 12, step_lines, "v.py", session, user=user, quiet=True)
                 self.assertEqual(line, model_check.board_summary(config, pins, 12, step_lines, "v.py", session,
                                                                  user=user))
+
+
+FIELD_CASES = (
+    ("design_model", "designer", "haiku, high"),
+    ("code_model", "implementer", "haiku, low"),
+    ("review_model", "reviewer", "opus, max"),
+    ("plan_model", "planner", "opus, xhigh"),
+    ("test_model", "tester", "haiku, xhigh"),
+)
+FIELD_ROLES = ("designer", "implementer", "reviewer", "planner", "tester")
+
+
+def option(name: str) -> str:
+    return "CLAUDE_PLUGIN_OPTION_" + name.upper()
+
+
+class TestUserFields(BoardFixture):
+    def setUp(self):
+        super().setUp()
+        self.write_board(None)
+        self.settings_dir = self.base / "user-config"
+        self.settings_dir.mkdir()
+        self.path = self.settings_dir / "settings.json"
+        patcher = mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.settings_dir)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def settings(self, options: dict) -> None:
+        self.path.write_text(json.dumps({"pluginConfigs": {"devflow@devflow": {"options": options}}}),
+                             encoding="utf-8")
+
+    def output(self, env: dict | None = None, saved: dict | None = None) -> str:
+        self.settings(saved or {})
+        with mock.patch.dict(os.environ, {option(name): value for name, value in (env or {}).items()}):
+            code, output = self.board()
+        self.assertEqual(code, 0, output)
+        return output
+
+    def above_the_table(self, output: str) -> list[str]:
+        lines = output.splitlines()
+        header = next(number for number, line in enumerate(lines) if line.startswith("key | "))
+        return lines[:header]
+
+    def test_each_field_moves_its_role_on_the_board_and_in_check_mode(self):
+        session = self.base / "sessions" / "fields.jsonl"
+        _write_jsonl(session, [_call(f"f-{role}", role) for role in FIELD_ROLES])
+        config = str(self.project / ".claude" / "devflow.json")
+        for name, role, value in FIELD_CASES:
+            for source in ("variable", "file"):
+                with self.subTest(name=name, source=source):
+                    env = {option(name): value} if source == "variable" else {}
+                    self.settings({name: value} if source == "file" else {})
+                    with mock.patch.dict(os.environ, env):
+                        board = board_table(self.board()[1])
+                        checked = rows(run([str(session), "--agents", str(self.agents), "--config", config])[1])
+                    self.assertEqual(board[role][1:4], value.split(", ") + ["user"])
+                    self.assertEqual([key for key, cells in board.items() if cells[3] == "user"], [role])
+                    self.assertEqual(checked[role][4], f"{value} (user)")
+                    self.assertEqual([key for key in FIELD_ROLES if checked[key][4].endswith("(user)")], [role])
+
+    def test_an_unset_field_leaves_the_pin(self):
+        for text in ("", "   ", "${user_config.code_model}", "default", " Default "):
+            for source in ("variable", "file"):
+                with self.subTest(text=text, source=source):
+                    given = {"code_model": text}
+                    output = self.output(env=given) if source == "variable" else self.output(saved=given)
+                    self.assertEqual(board_table(output)["implementer"][1:4], ["sonnet", "medium", "pin"])
+                    self.assertIn("ignored: nothing", output)
+                    self.assertIn("user defaults: none set (", output)
+
+    def test_a_field_beats_default_models_for_its_role_only(self):
+        listed = "implementer: opus, high; tester: haiku"
+        output = self.output(env={"default_models": listed, "code_model": "sonnet, low"})
+        table = board_table(output)
+        self.assertEqual(table["implementer"][1:4], ["sonnet", "low", "user"])
+        self.assertEqual(table["tester"][1:4], ["haiku", "medium", "user"])
+        self.assertEqual(output.splitlines()[1], f'user defaults: {option("code_model")} "sonnet, low"; '
+                                                 f'{option("default_models")} "{listed}"')
+        output = self.output(env={"default_models": listed, "code_model": ""})
+        self.assertEqual(board_table(output)["implementer"][1:4], ["opus", "high", "user"])
+
+    def test_each_option_is_read_on_its_own(self):
+        output = self.output(env={"code_model": "haiku, low"},
+                             saved={"code_model": "opus, max", "review_model": "opus, xhigh"})
+        table = board_table(output)
+        self.assertEqual(table["implementer"][1:4], ["haiku", "low", "user"])
+        self.assertEqual(table["reviewer"][1:4], ["opus", "xhigh", "user"])
+        self.assertEqual(output.splitlines()[1],
+                         f'user defaults: {option("code_model")} "haiku, low"; '
+                         f'{self.path} pluginConfigs devflow@devflow review_model "opus, xhigh"')
+
+    def test_a_bad_field_is_named_and_leaves_the_role_on_its_pin(self):
+        listed = "implementer: opus, high"
+        for value, reason in (("sonet", "unknown model 'sonet'"), (3, "not a string (int)"),
+                              ("opus; tester: haiku", "'opus; tester: haiku' is not")):
+            with self.subTest(value=value):
+                output = self.output(saved={"code_model": value, "default_models": listed})
+                table = board_table(output)
+                start = f"ignored: your default implementer (code_model): {reason}"
+                self.assertTrue(any(line.startswith(start) for line in self.above_the_table(output)), output)
+                self.assertEqual(table["implementer"][1:4], ["sonnet", "medium", "pin"])
+                self.assertEqual(table["tester"][1:4], ["sonnet", "medium", "pin"])
+
+    def test_a_rejected_default_models_is_still_named_beside_a_field(self):
+        output = self.output(saved={"code_model": "opus, high", "default_models": 3})
+        where = f"{self.path} pluginConfigs devflow@devflow"
+        self.assertIn(f'user defaults: {where} code_model "opus, high"; none set ({where}; default_models is not a '
+                      f'string (int))', self.above_the_table(output))
+        self.assertEqual(board_table(output)["implementer"][1:4], ["opus", "high", "user"])
+
+    def test_a_floor_is_said_above_the_table(self):
+        output = self.output(env={"review_model": "sonnet, low"})
+        self.assertIn("floor: reviewer: your default said sonnet, low; kept on opus, high, the lowest allowed",
+                      self.above_the_table(output))
+        self.write_board({"planner": "Haiku"})
+        self.assertIn("floor: planner: board said haiku, high; kept on opus, high, the lowest allowed",
+                      self.above_the_table(self.output()))
+
+    def test_every_key_says_its_job_and_whether_it_can_go_lower(self):
+        expected = {
+            "orchestrator": ("run the session", "yes, to haiku"),
+            "locator": ("find the code", "no"),
+            "designer": ("design a change", "yes, to haiku, low"),
+            "designer.diagnosis": ("find a bug's cause", "no"),
+            "implementer": ("write code", "yes, to haiku, low"),
+            "implementer.escalate": ("write risky code", "yes, to haiku, low"),
+            "reviewer": ("review a change", "no"),
+            "planner": ("plan a release", "no"),
+            "tester": ("test a release", "yes, to haiku, low"),
+            "manage-project.readers": ("read past sessions", "yes, to haiku, low"),
+            "brainstorm.voices": ("argue an idea", "yes, to haiku, low"),
+        }
+        table = board_cells(self.output())
+        self.assertEqual({key: (cells["job"], cells["can go lower"]) for key, cells in table.items()}, expected)
+        self.write_board({"reviewer": "Opus, max", "designer.diagnosis": "Opus, max"})
+        (self.agents / "tester.md").unlink()
+        table = board_cells(self.board("--part", "implementer: Opus, high; a")[1])
+        self.assertEqual(table["reviewer"]["can go lower"], "yes, to opus, high")
+        self.assertEqual(table["designer.diagnosis"]["can go lower"], "yes, to opus, medium")
+        self.assertEqual(table["tester"]["can go lower"], "-")
+        self.assertEqual(table["implementer part 1 of 1"]["can go lower"], "-")
+        self.assertEqual(table["implementer part 1 of 1"]["job"], "write code")
 
 
 class TestBoardFileEncoding(BoardFixture):

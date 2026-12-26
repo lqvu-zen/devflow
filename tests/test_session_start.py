@@ -391,6 +391,25 @@ class TestModelsLine(unittest.TestCase):
         for unset in ("", "${user_config.default_models}"):
             self.assertEqual(self.user_line(unset, {}), self.line({}))
 
+    def test_a_role_moved_by_a_settings_field_is_named(self):
+        moved = ("Models: the plugin's pins (no board in .claude/devflow.json); your defaults move designer to "
+                 f"haiku, low and implementer to opus, high. {VIEW}")
+        floored = ("Models: the plugin's pins (no board in .claude/devflow.json); reviewer kept on opus, medium "
+                   f"(floor); planner kept on opus, medium (floor). {VIEW}")
+        folder = Path(tempfile.mkdtemp(prefix="devflow-fields-"))
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        cases = (({"design_model": "haiku, low", "code_model": "opus, high"}, moved),
+                 ({"review_model": "sonnet, low", "plan_model": "haiku"}, floored))
+        for options, expected in cases:
+            variables = {OPTION_PREFIX + name.upper(): value for name, value in options.items()}
+            with self.subTest("variable", options=options), mock.patch.dict(os.environ, variables):
+                self.assertEqual(self.line({}), expected)
+            (folder / "settings.json").write_text(
+                json.dumps({"pluginConfigs": {"devflow@devflow": {"options": options}}}), encoding="utf-8")
+            with self.subTest("file", options=options), \
+                    mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(folder)}):
+                self.assertEqual(self.line({}), expected)
+
     def test_a_user_orchestrator_is_named_in_the_warning(self):
         line = self.user_line("orchestrator: opus", {"models": {}}, session_id="claude-sonnet-4-6")
         self.assertTrue(line.endswith(f"This session runs on sonnet; your default orchestrator is opus "

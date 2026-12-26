@@ -52,6 +52,13 @@ USER_MODELS_ENV = OPTION_PREFIX + USER_MODELS.upper()
 PLUGIN_KEY_PREFIX = "devflow@"
 PLACEHOLDER = "${user_config."
 USER_SOURCE = "user"
+USER_FIELDS = {"design_model": "designer", "code_model": "implementer", "review_model": "reviewer",
+               "plan_model": "planner", "test_model": "tester"}
+JOBS = {"orchestrator": "run the session", "locator": "find the code", "designer": "design a change",
+        "designer.diagnosis": "find a bug's cause", "implementer": "write code",
+        "implementer.escalate": "write risky code", "reviewer": "review a change", "planner": "plan a release",
+        "tester": "test a release", "manage-project.readers": "read past sessions",
+        "brainstorm.voices": "argue an idea"}
 
 
 class Expect(NamedTuple):
@@ -271,29 +278,55 @@ def _plugin_options(data: dict) -> tuple[str, dict] | None:
     return key, configs[key]["options"]
 
 
-def read_user_defaults(environ, settings: Path) -> tuple[str | None, str, list[str]]:
-    if USER_MODELS_ENV in environ:
-        return environ[USER_MODELS_ENV], USER_MODELS_ENV, []
+def _saved_options(settings: Path) -> tuple[dict, str, list[str]]:
     where = str(settings)
     try:
         data = json.loads(Path(settings).read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
-        return None, where, ["no file"]
+        return {}, where, ["no file"]
     except OSError as error:
-        return None, where, [f"not read: {error}"]
+        return {}, where, [f"not read: {error}"]
     except ValueError as error:
-        return None, where, [f"not JSON: {error}"]
+        return {}, where, [f"not JSON: {error}"]
     if not isinstance(data, dict):
-        return None, where, [f"not an object ({type(data).__name__})"]
+        return {}, where, [f"not an object ({type(data).__name__})"]
     chosen = _plugin_options(data)
     if chosen is None:
-        return None, where, [f"no pluginConfigs entry for {PLUGIN_KEY_PREFIX}<marketplace>"]
+        return {}, where, [f"no pluginConfigs entry for {PLUGIN_KEY_PREFIX}<marketplace>"]
     key, options = chosen
-    where = f"{settings} pluginConfigs {key}"
+    return options, f"{settings} pluginConfigs {key}", []
+
+
+def read_user_defaults(environ, settings: Path) -> tuple[str | None, str, list[str]]:
+    if USER_MODELS_ENV in environ:
+        return environ[USER_MODELS_ENV], USER_MODELS_ENV, []
+    options, where, notes = _saved_options(settings)
     value = options.get(USER_MODELS)
     if value is None or isinstance(value, str):
-        return value, where, []
+        return value, where, notes
     return None, where, [f"{USER_MODELS} is not a string ({type(value).__name__})"]
+
+
+def _field_set(value: object) -> bool:
+    if value is None:
+        return False
+    if not isinstance(value, str):
+        return True
+    return not _unset(value) and value.strip().lower() != DEFAULT_WORD
+
+
+def read_user_fields(environ, settings: Path) -> list[tuple[str, object, str]]:
+    options, where, _notes = _saved_options(settings)
+    found: list[tuple[str, object, str]] = []
+    for name in USER_FIELDS:
+        variable = OPTION_PREFIX + name.upper()
+        if variable in environ:
+            value, source = environ[variable], variable
+        else:
+            value, source = options.get(name), f"{where} {name}"
+        if _field_set(value):
+            found.append((name, value, source))
+    return found
 
 
 def parse_user_defaults(text: object) -> tuple[dict[str, str], list[str]]:
@@ -323,6 +356,21 @@ def parse_user_defaults(text: object) -> tuple[dict[str, str], list[str]]:
     return entries, ignored
 
 
+def apply_user_fields(fields: list[tuple[str, object, str]],
+                      parsed: tuple[dict[str, str], list[str]]) -> tuple[dict[str, str], list[str]]:
+    entries, ignored = dict(parsed[0]), list(parsed[1])
+    for name, value, _where in fields:
+        role = USER_FIELDS[name]
+        entries.pop(role, None)
+        try:
+            parse_board_value(value, None)
+        except ValueError as error:
+            ignored.append(f"your default {role} ({name}): {error}")
+        else:
+            entries[role] = value
+    return entries, ignored
+
+
 def user_defaults_text(raw: str | None, where: str, notes: list[str]) -> str:
     if _unset(raw):
         return f"none set ({'; '.join([where] + list(notes))})"
@@ -330,8 +378,16 @@ def user_defaults_text(raw: str | None, where: str, notes: list[str]) -> str:
 
 
 def load_user_defaults(environ=None) -> tuple[tuple[dict[str, str], list[str]], str]:
-    raw, where, notes = read_user_defaults(os.environ if environ is None else environ, default_user_settings())
-    return parse_user_defaults(raw), user_defaults_text(raw, where, notes)
+    environ = os.environ if environ is None else environ
+    settings = default_user_settings()
+    raw, where, notes = read_user_defaults(environ, settings)
+    fields = read_user_fields(environ, settings)
+    label = user_defaults_text(raw, where, notes)
+    if fields:
+        said = [f'{source} "{str(value).strip()}"' for _name, value, source in fields]
+        rejected = any(note.startswith(USER_MODELS) for note in notes)
+        label = "; ".join(said if _unset(raw) and not rejected else said + [label])
+    return apply_user_fields(fields, parse_user_defaults(raw)), label
 
 
 def _floor_of(key: str, expect: Expect, pins: dict[str, Expect]) -> Expect | None:
@@ -633,18 +689,42 @@ def _orchestrator_pass(row: Row, session: str | None) -> str:
     return f"{SESSION_PASS}; this session ran on {session}"
 
 
+def lowest(key: str, pins: dict[str, Expect]) -> Expect:
+    if key == "designer.diagnosis":
+        return DIAGNOSIS_FLOOR
+    if key in pins and key not in MAY_MOVE_DOWN:
+        return pins[key]
+    if key == "orchestrator":
+        return Expect("haiku", None, "floor")
+    return Expect("haiku", "low", "floor")
+
+
+def lower_text(row: Row, pins: dict[str, Expect]) -> str:
+    if row.expect is None or (row.agent and row.key.startswith(f"{row.agent} part ")):
+        return "-"
+    floor = lowest(row.key, pins)
+    return f"yes, to {shown(floor)}" if _below(floor, row.expect) else "no"
+
+
 def format_board(label: str, rows: list[Row], notes: list[tuple[str, str]],
-                 open_steps: list[tuple[int, str, list[str]]], session: str | None,
+                 open_steps: list[tuple[int, str, list[str]]], session: str | None, pins: dict[str, Expect],
                  user_label: str | None = None, step_line: str | None = None) -> list[str]:
     lines = [f"model board: {label}"]
     if user_label is not None:
         lines.append(f"user defaults: {user_label}")
-    lines.append("key | model | effort | from | pass")
     for row in rows:
+        if row.source.startswith("floor"):
+            said = row.source.removeprefix("floor (").removesuffix(")")
+            lines.append(f"floor: {row.key}: {said}; kept on {shown(row.expect)}, the lowest allowed")
+    ignored = [text for kind, text in notes if kind == "ignored"]
+    lines += [f"ignored: {text}" for text in ignored] or ["ignored: nothing"]
+    lines.append("key | job | model | effort | can go lower | from | pass")
+    for row in rows:
+        job = JOBS.get(row.key) or JOBS.get(row.agent, "-")
         model = row.expect.model if row.expect else "-"
         effort = (row.expect.effort if row.expect else None) or "-"
         passes = _orchestrator_pass(row, session) if row.key == "orchestrator" else row.passes
-        lines.append(f"{row.key} | {model} | {effort} | {row.source} | {passes}")
+        lines.append(f"{row.key} | {job} | {model} | {effort} | {lower_text(row, pins)} | {row.source} | {passes}")
     if step_line is not None:
         lines.append(f"step: {step_line}")
     if open_steps:
@@ -654,8 +734,6 @@ def format_board(label: str, rows: list[Row], notes: list[tuple[str, str]],
     else:
         lines.append("open steps with a Model line: none")
     lines += [f"not followed: {text}" for kind, text in notes if kind == "not followed"]
-    ignored = [text for kind, text in notes if kind == "ignored"]
-    lines += [f"ignored: {text}" for text in ignored] or ["ignored: nothing"]
     return lines
 
 
@@ -1047,7 +1125,7 @@ def main(argv: list[str] | None = None) -> int:
     project = Path(args.source) if Path(args.source).is_dir() else path.parent.parent
     rows = mark_off(rows, plugins_off(_session_start().enabled_plugins(project)))
     for line in format_board(label, rows, notes, open_step_lines(project, config), session_model(project, root),
-                             user_label, step_line):
+                             pins, user_label, step_line):
         print(line)
     if args.run is None:
         return 0

@@ -48,8 +48,8 @@ def board_passes(parts: list[str], role: str = "implementer") -> dict[str, str]:
     found = {}
     for line in output.splitlines():
         cells = [cell.strip() for cell in line.split("|")]
-        if len(cells) == 5 and cells[0].startswith(f"{role} part "):
-            found[cells[0].removeprefix(f"{role} ")] = cells[4]
+        if len(cells) == 7 and cells[0].startswith(f"{role} part "):
+            found[cells[0].removeprefix(f"{role} ")] = cells[-1]
     return found
 
 
