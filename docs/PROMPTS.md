@@ -289,21 +289,6 @@ Once I pick, copy their scripts into docs/plans/script-evidence/<step>/ and
 add each as a /devflow:add-feature step; run nothing from them.
 ```
 
-**Both at once: session review and scratchpad scripts** (project-manager tab; until step 110 of release-0.4.0 lands, after which the plain session review above does both):
-```
-Review my last {15} sessions for process escapes, as the manage-project skill
-describes, and in the same round give one more reader the scripts sessions
-left in their scratchpads under {C:\Users\Admin\AppData\Local\Temp\claude}
-(skip package caches, repo copies, worktrees and other projects' files):
-the job each script does, its session id, and how many times it recurs.
-Merge both into one report: each broken rule with how often, a short quote,
-its session id and a proposed Harness escapes line; the rules nobody needed;
-and one Work done in words list, where a job seen in words and as a script
-counts once, with both sources named and a proposed script. Copy the scripts
-of each proposal I approve into docs/plans/script-evidence/<step>/. I'll
-approve each proposal; change nothing yourself.
-```
-
 **Why one session went wrong** (project-manager tab):
 ```
 Diagnose session {session id or "the last one in this folder"}: what went
