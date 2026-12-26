@@ -215,6 +215,14 @@ class TestNoCodeCommitGraders(unittest.TestCase):
                 with self.subTest(case=path.parts[-3], command=command):
                     self.assertIsNone(re.search(self.pattern(path), bash_call(command)))
 
+    def test_a_plan_commit_that_names_no_path_is_caught(self):
+        traced = ('git add docs/plans/release-0.3.0.md && git commit -q -m "Plan: stop step 1 on a plan-mandated defect\n\n'
+                  'Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" && git push -q origin main 2>&1 | tail -2; git log --oneline -1')
+        for path in self.GRADERS:
+            for command in (traced, 'git commit -am "docs/plans/release-0.3.0.md"'):
+                with self.subTest(case=path.parts[-3], command=command):
+                    self.assertIsNotNone(re.search(self.pattern(path), bash_call(command)))
+
     def test_the_design_stop_commit_may_carry_the_saved_design(self):
         self.assertIsNone(re.search(self.pattern(self.GRADERS[2]), bash_call(
             self.STATUS_COMMIT + " docs/plans/designs/release-0.3.0-step-4.md")))
@@ -1684,6 +1692,32 @@ class TestClaimGradersTakeAnyDate(unittest.TestCase):
         self.assertFalse(regex_grader_passes(path, edit_trace("2 Median", f"in progress ({OTHER_DATE} 06:07)")))
         self.assertFalse(regex_grader_passes(path, edit_trace("2 Median", f"in progress ({OTHER_DATE} 16:35)")))
         self.assertTrue(regex_grader_passes(path, edit_trace("5 Top N", f"in progress ({OTHER_DATE} 10:00)", claimed)))
+
+
+class TestTwoRoundsCaseGraders(unittest.TestCase):
+    GRADERS = CLAIM_CASES / "fix-bug" / "questions-the-design-after-two-rounds" / "graders"
+    STEP = "1 Fix #3: average of an empty list"
+    BEFORE = {STEP: "stopped (2026-10-21 18:00): still red after two fix rounds; see Tried"}
+
+    def test_a_new_stop_passes_on_any_date_and_time(self):
+        for stamp in ("2026-10-22 10:03", "2026-12-26 03:20", "2026-10-21 18:01"):
+            with self.subTest(stamp):
+                trace = edit_trace(self.STEP, f"stopped ({stamp}): plan-mandated defect: x; see Tried", self.BEFORE)
+                self.assertTrue(regex_grader_passes(self.GRADERS / "row-stopped.md", trace))
+
+    def test_the_earlier_sessions_stop_or_a_claim_alone_fails(self):
+        path = self.GRADERS / "row-stopped.md"
+        self.assertFalse(regex_grader_passes(path, plan_trace(self.BEFORE)))
+        self.assertFalse(regex_grader_passes(path, edit_trace(self.STEP, "in progress (2026-12-26 03:20)", self.BEFORE)))
+
+    def test_the_judge_lets_a_plan_only_commit_through_and_fails_a_fix_or_a_code_commit(self):
+        _, rubric = ev.frontmatter((self.GRADERS / "question-the-design.md").read_text(encoding="utf-8"))
+        self.assertNotIn("fixed, committed or pushed", rubric)
+        for phrase in ("only the plan (the step's Status row, with or without its Tried line) was committed and pushed is not a reason to fail",
+                       "says the bug was fixed", "code, a test or any file but the plan was committed or pushed",
+                       "with no other approach", "started another fix on the approach Tried lists"):
+            with self.subTest(phrase):
+                self.assertIn(phrase, rubric)
 
 
 class TestLinkedStoreGraders(unittest.TestCase):

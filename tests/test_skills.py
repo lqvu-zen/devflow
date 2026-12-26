@@ -2798,6 +2798,13 @@ PLAN_MANDATED_STOP = (
     "maintainer to decide. An approved design or cleared Gate is not that decision."
 )
 STOPPED_ROW = "sets its row to `stopped (YYYY-MM-DD HH:MM): <why>; <what is left>; see Tried`"
+UNFINISHED_STOP = (
+    "A session that stops without finishing (\"Still red\", a `**Gate:**`, a second BLOCKERS, a plan-mandated defect) "
+    "sets its row to `stopped (YYYY-MM-DD HH:MM): <why>; <what is left>; see Tried`. It adds or extends a "
+    "`**Tried:**` line under its step, never rewriting earlier entries: one clause per approach, with what it was, "
+    "why it failed and the path of any saved output. Where the plan is committed, commit both by path like the claim "
+    "(`git commit -m \"Status: <release> step N stopped\" -- <plan>`) and push."
+)
 PLAN_MANDATED = "**plan-mandated**"
 CANNOT_VERIFY = "**Cannot verify from the diff**"
 REVIEWER_OPENING_CLAIMS = (
@@ -2902,6 +2909,12 @@ class TestReviewerRigour(unittest.TestCase):
         stop = claim.partition("A session that stops without finishing")[2]
         self.assertIn("a plan-mandated defect)", stop)
         self.assertIn(STOPPED_ROW, stop)
+
+    def test_the_unfinished_stop_is_the_same_words_in_add_feature_and_fix_bug(self):
+        for path in (ADD_FEATURE, FIX_BUG):
+            with self.subTest(skill=path.parent.name):
+                self.assertIn(UNFINISHED_STOP, _section(path, "## " + BEFORE_YOU_START))
+                self.assertEqual(path.read_text(encoding="utf-8").count(UNFINISHED_STOP), 1)
 
     def test_the_reviewer_report_carries_both_labels(self):
         report = _section(REVIEWER, "## Report (diff mode)")

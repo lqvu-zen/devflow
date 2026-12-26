@@ -63,6 +63,7 @@ Every bug found after a release gets one line here, in the fix's commit, and tha
 - b10ec79 (v0.1.0, still in v0.3.0): `add-feature`'s Gate rule never said whose words clear a Gate, and forbade committing anything "past it" without saying what a stopped session may still commit; should have been caught by WF-47, whose only checks were graders; added `tests/test_skills.py::TestGateClearing`.
 - 38d2c3e (v0.2.0, still in v0.3.0): `session_extract.py` looked up the sessions folder by the project path as typed, so "." or any relative path reported "no sessions folder" and the review stopped with no reader; should have been caught by PE-01 (`tests/test_session_extract.py::Folders`), whose cases were all absolute paths; added `tests/test_session_extract.py::Folders::test_a_relative_project_path_finds_the_same_folder_as_the_absolute_one`.
 - a214f81 (v0.3.0): `manage-project`'s cold read counted a default the planner put in its own draft as an answer, so a maintainer's question could come back as settled; found by a release-gate eval; should have been caught by WF-25, whose test pinned the groups' names and not what counts as answered; added `tests/test_skills.py::TestPlanFormat::test_a_default_the_planner_chose_never_counts_as_an_answer`.
+- 4b41aa7 (v0.2.0, still in v0.3.0): `fix-bug` left the unfinished stop's by-path commit to a pointer to `add-feature`, so a session that read only `fix-bug` committed the stopped row with a plain `git commit` and wrote no Tried line (the Tried reminder was cut later, in 423d47e, unreleased); found by an eval; should have been caught by WF-41's same-words tests, which read the unfinished stop in `add-feature` only; added `tests/test_skills.py::TestReviewerRigour::test_the_unfinished_stop_is_the_same_words_in_add_feature_and_fix_bug`.
 
 ## Harness escapes
 
@@ -82,7 +83,7 @@ A process rule broken by a session (not a bug in the product) gets one line here
 
 ## Untested: backlog
 
-- **WF-06** an in-session "Still red" with no Tried line: needs a fixture that fails only during implementation (see `README.md`, Skill evals, Known gap); `eval::fix-bug/questions-the-design-after-two-rounds` has not had its first paid run.
+- **WF-06** an in-session "Still red" with no Tried line: needs a fixture that fails only during implementation (see `README.md`, Skill evals, Known gap); `eval::fix-bug/questions-the-design-after-two-rounds` failed its paid runs (`README.md`, Recorded runs), and its rerun on the new wording and graders needs a budget the maintainer approves.
 - **TP-03, TP-06** setup writes nothing before approval, and stops without `uv`: an eval case (a scaffold that hides `uv` from `PATH`).
 - **UI-02** `allow` list in `.claude/ui-review.json`: no eval or test yet.
 - **UI-01, UI-03, UI-04, UI-05** `review-ui`: phone and desktop width, never editing code, the platform fallback order, the game path's no-inspector, screenshots taken per See it working, the shared report format on the app and game paths, running without a profile, and reading the profile from a store have no eval.
