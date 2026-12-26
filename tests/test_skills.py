@@ -2296,6 +2296,23 @@ class TestKnowledgeDocsRules(unittest.TestCase):
                 self.assertIn(FILES_LINE_IN_BRIEFS, _paragraph(path, lead))
                 self.assertEqual(path.read_text(encoding="utf-8").count(FILES_LINE_IN_BRIEFS), 1)
 
+    def test_an_unlisted_file_stops_the_implementer_unless_it_is_the_map_or_an_area_doc(self):
+        places = (
+            (IMPLEMENTER, "## How to work", "- **Surgical changes.**",
+             "one in a file the step's **Files** line doesn't list, other than the behaviour map and the area docs, "
+             "is always a stop, never a quiet edit"),
+            (IMPLEMENTER, "## Report", "- **Status**",
+             "for blocked, what stops you (a plan that is wrong, a rule it would break, a file outside the step's "
+             "**Files** line, other than the behaviour map and the area docs)"),
+            (SMALL_STEP, "## add-feature: how it runs", "4. Brief the `devflow:implementer`",
+             "(a file its Files line does not list, other than the behaviour map and the area docs; an older test to "
+             "change, a name another step consumes, a data or settings change, an open question) is **blocked**, "
+             "labelled **not small**"),
+        )
+        for path, heading, lead, clause in places:
+            with self.subTest(file=path.name, place=lead):
+                self.assertIn(clause, _line_starting(_section(path, heading), lead))
+
     def test_both_skills_carry_the_docs_unaffected_lines_into_the_commit(self):
         for path in (ADD_FEATURE, FIX_BUG):
             with self.subTest(skill=path.parent.name):
