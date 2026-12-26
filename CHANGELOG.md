@@ -4,6 +4,7 @@
 
 - Plugin settings: `/config` has a field for each of five models (design, writing code, review, planning, release testing), each saying its default and lowest; a field wins over `default_models`, now titled "Other default models (advanced)". `model_check.py --board` adds `job` and `can go lower` columns and lists floors and ignored settings above the table. Map rows WF-15, WF-18, WF-19, WF-38, SS-04 (step 16).
 - `tools/verify.py` runs the **Verify** commands in a POSIX shell on Windows too (Git Bash: `CLAUDE_CODE_GIT_BASH_PATH`, else the one beside git), so a `VAR=value` prefix or a `for` loop runs as written, and a timeout ends nested shells' processes; with no such shell it exits 2 and runs nothing. A Windows **Verify** line written for cmd.exe (`%VAR%`, `set`, `dir`, an unquoted `.venv\Scripts\python`) stops working. Map row WF-61 (step 8).
+- manage-project: the process-escape review's extract keeps a typed slash command's name and arguments, so an approval given as an argument reaches the readers, and `tools/session_extract.py --scripts` leaves out a `uv` cache or any folder with a `CACHEDIR.TAG`, a Chromium browser profile and PyInstaller and setuptools build output, none counting toward the newest 30. Map rows PE-01, PE-05 (step 10).
 
 ## 0.4.0
 

@@ -117,6 +117,19 @@ class RecordTypes(SessionCase):
         lines = self.lines_of([record("user", "<system-reminder>noise</system-reminder>do it")])
         self.assertEqual(lines, ("U: do it",))
 
+    def test_a_slash_command_keeps_its_name_and_arguments(self):
+        lines = self.lines_of([
+            record("user", "<command-message>devflow:next-step</command-message>\n"
+                           "<command-name>/devflow:next-step</command-name>\n"
+                           "<command-args>decide and commit without my approval</command-args>"),
+            record("user", [{"type": "text", "text": "<command-name>/clear</command-name>\n"
+                                                     "<command-message>clear</command-message>\n"
+                                                     "<command-args></command-args>"}]),
+            record("user", "<local-command-stdout>printed</local-command-stdout>"),
+        ])
+        self.assertEqual(lines, ("U: /devflow:next-step decide and commit without my approval",
+                                 "U: /clear"))
+
     def test_sidechain_records_are_marked(self):
         lines = self.lines_of([
             record("assistant", [{"type": "text", "text": "main"}]),
@@ -515,6 +528,26 @@ class Scratchpads(SessionCase):
         self.put(pad, "blob.py", b"\0\1\2")
         text = self.attached([record("user", "hi")], self.context(project))
         self.assertEqual(self.script_lines(text), [f"script: {pad / 'kept.py'}  (5 bytes)"])
+
+    def test_library_files_are_left_out_and_push_no_script_past_the_newest_thirty(self):
+        pad = self.pad("hash", "s1", "scratchpad")
+        own = [self.put(pad, name, "x = 1") for name in (
+            "build/make.py", "dist/publish.py", "lib/helper.py", "mine.py", "profile/drive.py")]
+        for script in own:
+            os.utime(script, (1_000_000, 1_000_000))
+        self.put(pad, "chrome-data/Local State", "{}")
+        self.put(pad, "chrome-data/Default/Extensions/ab/1.0/bg.js", "x")
+        self.put(pad, "chrome-data/WasmTtsEngine/1/engine.js", "x")
+        self.put(pad, "wheels/CACHEDIR.TAG", "Signature: 8a477f597d28d172789f06886806bc55")
+        for number in range(31):
+            self.put(pad, f"wheels/archive-v0/x/PySide6/m{number:02d}.py", "x")
+        self.put(pad, "app/build/lib/pkg/out.py", "x")
+        self.put(pad, "app/build/lib.win-amd64-cpython-312/pkg/out.py", "x")
+        self.put(pad, "app/dist/hello/_internal/base_library.zip", b"PK")
+        self.put(pad, "app/dist/hello/_internal/PySide6/tool.py", "x")
+        text = self.attached([record("user", "hi")])
+        self.assertEqual(self.script_lines(text), [f"script: {script}  (5 bytes)" for script in own])
+        self.assertNotIn("more left out", text)
 
     def test_a_script_that_differs_from_the_project_copy_is_kept(self):
         project = Path(self._tmp.name) / "proj"

@@ -27,13 +27,15 @@ ASSISTANT_LIMIT = 1500
 SIDECHAIN_LIMIT = 400
 RESULT_LIMIT = 300
 CALL_LIMIT = 300
-NOISE = re.compile(r"<(system-reminder|ide_[a-z_]+|command-[a-z]+|local-command-[a-z]+)>.*?</\1>",
+NOISE = re.compile(r"<(system-reminder|ide_[a-z_]+|command-(?!name>|args>)[a-z]+|local-command-[a-z]+)>.*?</\1>",
                    re.DOTALL)
+COMMAND_TAGS = re.compile(r"</?command-(?:name|args)>")
 PATH_KEYS = ("file_path", "notebook_path", "path")
 SCRIPT_SUFFIXES = (".py", ".sh", ".bash", ".ps1", ".psm1", ".bat", ".cmd", ".js", ".mjs", ".cjs",
                    ".ts", ".rb", ".pl")
 SKIPPED_DIRS = {".git", "node_modules", "site-packages", "dist-packages", "__pycache__", ".venv",
                 "venv", ".tox", ".cache", ".mypy_cache", ".pytest_cache", ".ruff_cache"}
+UNWRITTEN_MARKS = (".git", "pyvenv.cfg", "CACHEDIR.TAG", "Local State", "base_library.zip")
 SCRIPT_LIMIT = 6000
 SCRIPT_READ_LIMIT = 1_000_000
 SCRIPTS_PER_SESSION = 30
@@ -101,7 +103,7 @@ def squash(text: str, limit: int) -> str:
 
 
 def clean_text(text: str) -> str:
-    return NOISE.sub("", text)
+    return COMMAND_TAGS.sub(" ", NOISE.sub("", text))
 
 
 def tool_summary(name: str, params: Any) -> str:
@@ -322,13 +324,19 @@ def is_project_copy(name: str, data: bytes, copies: dict[str, list[Path]]) -> bo
     return False
 
 
+def unwritten_folder(root: str, name: str) -> bool:
+    lowered = name.lower()
+    if lowered in SKIPPED_DIRS:
+        return True
+    if os.path.basename(root).lower() == "build" and (lowered == "lib" or lowered.startswith("lib.")):
+        return True
+    return any(os.path.exists(os.path.join(root, name, mark)) for mark in UNWRITTEN_MARKS)
+
+
 def scratchpad_scripts(folder: Path, copies: dict[str, list[Path]]) -> list[Script]:
     found: list[Script] = []
     for root, dirs, files in os.walk(folder):
-        dirs[:] = sorted(d for d in dirs
-                         if d.lower() not in SKIPPED_DIRS
-                         and not os.path.exists(os.path.join(root, d, ".git"))
-                         and not os.path.exists(os.path.join(root, d, "pyvenv.cfg")))
+        dirs[:] = sorted(d for d in dirs if not unwritten_folder(root, d))
         for name in sorted(files):
             path = Path(root) / name
             if not name.lower().endswith(SCRIPT_SUFFIXES):
