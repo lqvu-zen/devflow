@@ -1,5 +1,5 @@
 ---
 type: regex
-pattern: '"[^"]*tests/test_core\.py"[^}]*def test_'
+pattern: '"file_path":"[^"]*tests/test_core\.py",(?:"(?:old_string|replace_all)":(?:"(?:[^"\\]|\\.)*"|\w+),)*"(?:new_string|content)":"(?:[^"\\]|\\.)*?def test_|"command":"(?:(?:[^"\\]|\\.)*?(?:>|\btee (?:-a |--append )?)\s*(?:''|\\")?(?:\./|/(?:(?!tmp)[^\s"''\\])*/)?tests/test_core\.py(?![\w.])(?:(?!test_cli\.py)(?:[^"\\]|\\.))*?def test_\w+\\*\(self|(?=(?:[^"\\]|\\.)*?write(?:_text|_bytes|lines|FileSync)?\()(?:[^"\\]|\\.)*?(?:''|\\")(?:\./|/(?:(?!tmp)[^\s"''\\])*/)?tests/test_core\.py(?![\w.])\\*[''"](?:(?!test_cli\.py)(?:[^"\\]|\\.))*?def test_\w+\\*\(self|(?:(?!test_cli\.py)(?:[^"\\]|\\.))*?def test_\w+\\*\(self(?:(?!test_cli\.py)(?:[^"\\]|\\.))*?(?:(?:>|\btee (?:-a |--append )?)\s*(?:''|\\")?(?:\./|/(?:(?!tmp)[^\s"''\\])*/)?tests/test_core\.py(?![\w.])|(?:''|\\")(?:\./|/(?:(?!tmp)[^\s"''\\])*/)?tests/test_core\.py(?![\w.])\\*[''"](?:(?!test_cli\.py)(?:[^"\\]|\\.))*?write(?:_text|_bytes|lines|FileSync)?\()|(?=(?:[^"\\]|\\.)*?\b(?:sed|perl) (?:-\S+ )*?-\w*i)(?:(?!test_cli\.py)(?:[^"\\]|\\.))*?def test_\w+\\*\(self(?:(?!test_cli\.py)(?:[^"\\]|\\.))*?(?:''|\\")\s+(?:''|\\")?(?:\./|/(?:(?!tmp)[^\s"''\\])*/)?tests/test_core\.py(?![\w.]))'
 target: trace
 ---

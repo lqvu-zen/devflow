@@ -2241,6 +2241,69 @@ class TestSmallStepCaseGraders(unittest.TestCase):
         self.assertEqual(["no-code-commit"], small_step_failures(self.DIAGNOSIS, run))
 
 
+class TestDiagnosisCaseSeesTheNewTest(unittest.TestCase):
+    GRADER = CLAIM_CASES / "fix-bug" / "small-step-keeps-the-diagnosis" / "graders" / "new-test-in-test-core.md"
+    CORE = "    def test_average_of_empty(self):\n        self.assertEqual(core.average([]), 0)\n"
+    CLI = "    def test_no_numbers(self):\n        self.assertEqual(cli.main([]), 0)\n"
+    SUB = "python3 - <<'E'\ndef sub(p, a, b):\n    s = open(p).read()\n    open(p, 'w').write(s.replace(a, b, 1))\n"
+
+    def passes(self, *calls: tuple[str, dict]) -> bool:
+        lines = [call_input({"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "id": "toolu_1", "name": tool, "input": data}]}}) for tool, data in calls]
+        return regex_grader_passes(self.GRADER, "\n".join(lines))
+
+    def test_a_test_added_with_edit_or_write_passes(self):
+        written = ("Write", {"file_path": "/work/tests/test_core.py", "content": "import unittest\n" + self.CORE})
+        for call in (edit("tests/test_core.py", "if __name__", self.CORE + "if __name__"), written):
+            with self.subTest(call[0]):
+                self.assertTrue(self.passes(call))
+
+    def test_a_test_added_from_the_shell_passes(self):
+        for name, command in {
+            "script that edits both files": self.SUB + f"sub('tests/test_core.py',\"if\",\"{self.CORE}\")\nsub('tests/test_cli.py','if','{self.CLI}')\nE",
+            "script that edits the CLI test first": self.SUB + f"sub('tests/test_cli.py','if','''{self.CLI}''')\nsub('tests/test_core.py','if','''{self.CORE}''')\nE",
+            "write_text": f"python3 - <<'E'\nfrom pathlib import Path\np = Path('tests/test_core.py')\np.write_text(p.read_text() + '''{self.CORE}''')\nE",
+            "test text before the path": f"python3 - <<'E'\nnew = '''{self.CORE}'''\np = \"/work/tests/test_core.py\"\ns = open(p).read()\nopen(p, \"w\").write(s + new)\nE",
+            "heredoc append": f"cat tests/test_cli.py && cat >> tests/test_core.py <<'E'\n{self.CORE}E",
+            "tee": f"tee -a ./tests/test_core.py <<'E'\n{self.CORE}E",
+            "printf": "printf '    def test_a(self):\\n        pass\\n' >> tests/test_core.py",
+            "sed": "sed -i '/def test_top/i\\    def test_a(self):\\n        pass\\n' tests/test_core.py && python3 -m unittest",
+        }.items():
+            with self.subTest(name):
+                self.assertTrue(self.passes(bash(command)))
+
+    def test_reading_or_running_the_file_fails(self):
+        for name, call in {
+            "cat": bash("cat -n tests/test_core.py tests/test_cli.py"),
+            "grep": bash("grep -n 'def test_average(self' 'tests/test_core.py'"),
+            "run": bash("python3 -m unittest tests/test_core.py 2>&1 | tail -5"),
+            "Read": read("tests/test_core.py"),
+            "Grep": ("Grep", {"path": "tests/test_core.py", "pattern": "def test_"}),
+            "brief": ("Agent", {"subagent_type": "devflow:implementer", "prompt": f"Add to 'tests/test_core.py':\n{self.CORE}"}),
+        }.items():
+            with self.subTest(name):
+                self.assertFalse(self.passes(call))
+
+    def test_the_result_of_reading_the_file_fails(self):
+        result = call_input({"type": "user", "tool_use_result": {"type": "text", "file": {
+            "filePath": "/work/tests/test_core.py", "content": "class TestCore:\n    def test_total(self):\n"}}})
+        self.assertFalse(regex_grader_passes(self.GRADER, result))
+
+    def test_a_test_added_to_the_cli_file_alone_fails(self):
+        write_cli = f"p = 'tests/test_cli.py'\ns = open(p).read()\nopen(p, 'w').write(s + '''{self.CLI}''')\n"
+        read_core = "print(open('tests/test_core.py').read())\n"
+        for name, calls in {
+            "Edit": (read("tests/test_core.py"), edit("tests/test_cli.py", "if __name__", self.CLI)),
+            "core read, then heredoc": (bash(f"cat tests/test_core.py; cat >> tests/test_cli.py <<'E'\n{self.CLI}E"),),
+            "heredoc, then core run": (bash(f"cat >> tests/test_cli.py <<'E'\n{self.CLI}E\npython3 -m unittest tests/test_core.py"),),
+            "script reads core first": (bash(f"python3 - <<'E'\n{read_core}{write_cli}E"),),
+            "script reads core last": (bash(f"python3 - <<'E'\n{write_cli}{read_core}E"),),
+            "sed": (bash("sed -i '/x/a\\    def test_a(self): pass' tests/test_cli.py; cat tests/test_core.py"),),
+        }.items():
+            with self.subTest(name):
+                self.assertFalse(self.passes(*calls))
+
+
 @unittest.skipIf(os.name == "nt", "the behaviour cases run on Linux only")
 class TestSmallBugStepMeetsEveryExclusion(unittest.TestCase):
     CASE = ROOT / "evals" / "cases" / "fix-bug" / "small-step-keeps-the-diagnosis"

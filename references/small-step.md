@@ -40,6 +40,7 @@ Every item must hold; if one fails, say which and run the full pipeline.
 - Before step 2, do add-feature's items 1 and 2: the lint, where any `Size small:` line sends the step to the full pipeline, and the small check.
 - Step 2 (locate) is replaced by your own Grep and Read, as in add-feature's item 3; no locator. The excerpts and rows go into the diagnosis brief.
 - Steps 3 to 7 run as written, the review with the additions "The review" below names: the `devflow:designer` on `designer.diagnosis` writes the failing test and its `Fails if:` line, the diagnosis is shown to the maintainer, and the implementer proves the test red.
+- The Status row and the report say `small step (the step's Size line)`.
 - If the diagnosis's fix plan breaks an item of What it excludes, the step stops being small. Nothing is lost, because only the locator was skipped: the reviewer gets the normal brief, and escalation applies as usual.
 
 ## The review

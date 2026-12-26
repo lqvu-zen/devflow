@@ -3376,6 +3376,11 @@ class TestSmallStep(unittest.TestCase):
             with self.subTest(words=words):
                 self.assertIn(words, runs)
 
+    def test_both_skills_say_the_step_was_small(self):
+        for heading in ("## add-feature: how it runs", "## fix-bug: how it runs"):
+            with self.subTest(heading=heading):
+                self.assertIn("The Status row and the report say `small step (the step's Size line)`", _section(SMALL_STEP, heading))
+
     def test_the_session_review_flags_a_small_run_without_the_line(self):
         shared = _sessions_shared_line()
         for words in ("a small step", "only on the step's `**Size:** small` line",
