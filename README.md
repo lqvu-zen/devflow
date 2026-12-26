@@ -272,6 +272,7 @@ Recorded runs:
 | 2026-12-25 | behaviour (8 cases, 1 to 3 runs each, `-j 2`, sonnet judge), default, WSL, Claude Code 2.1.329; step 149, on `9c64f13` | 3 pass; failing `add-feature-works-from-a-linked-store` (runs 1, 2 and 3 scored 0.8, 0.8 and 0.8); rerun not run: `fix-bug-questions-the-design-after-two-rounds`, `fix-bug-small-step-keeps-the-diagnosis`, `manage-project-vague-step-gets-a-cold-read`, `setup-links-a-second-clone-on-one-question` | $11.75 |
 | 2026-12-26 | behaviour (8 cases, 1 to 3 runs each, `-j 2`, sonnet judge), default, WSL, Claude Code 2.1.329; step 154, on `bc2e6fc` | 6 pass; failing `fix-bug-questions-the-design-after-two-rounds` (runs 1, 2 and 3 scored 0.5, 0.75 and 0.25), `fix-bug-small-step-keeps-the-diagnosis` (runs 1, 2 and 3 scored 0.5714285714285714, 0.7142857142857143 and 0.7142857142857143) | $14.15 |
 | 2026-12-26 | behaviour (2 cases, 1 to 3 runs each, `-j 2`, sonnet judge), default, WSL, Claude Code 2.1.329; step 158, on `9eb1e47` | 0 pass; failing `fix-bug-small-step-keeps-the-diagnosis` (runs 1, 2 and 3 scored 0.8571428571428571, 0.8571428571428571 and 0.8571428571428571); rerun not run: `fix-bug-questions-the-design-after-two-rounds` | $5.25 |
+| 2026-12-26 | behaviour (2 cases, 1 run each, `-j 2`, sonnet judge), default, WSL, Claude Code 2.1.329; step 158, on `c8d256c` | 2 pass | $1.79 |
 
 ### How to change a skill
 
